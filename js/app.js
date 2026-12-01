@@ -3108,7 +3108,9 @@ function applyTheme() {
   if (C === "high" || C === "max") {
     const k = C === "max" ? 1 : .6;
     pal.ink = mixHex(pal.ink, far, k); pal.muted = mixHex(pal.muted, pal.ink, C === "max" ? .75 : .45); pal.line = mixHex(pal.line, pal.muted, C === "max" ? .5 : .3);
-    pal["side-muted"] = mixHex(pal["side-muted"], pal["side-ink"], C === "max" ? .7 : .4); pal["side-ink"] = mixHex(pal["side-ink"], "#ffffff", k);
+    // Push sidebar text away from the sidebar's own background (Momentum sidebars are light in light mode, dark in dark mode)
+    const sideFar = hex2(pal.side).reduce((a, v) => a + v, 0) / 3 > 128 ? "#000000" : "#ffffff";
+    pal["side-ink"] = mixHex(pal["side-ink"], sideFar, k); pal["side-muted"] = mixHex(pal["side-muted"], pal["side-ink"], C === "max" ? .7 : .4);
   }
   if (C === "soft") pal.ink = mixHex(pal.ink, pal.muted, .22);
   Object.entries(pal).forEach(([k, v]) => root.style.setProperty("--" + k, v));

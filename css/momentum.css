@@ -362,3 +362,14 @@ table.xl .gc:focus{box-shadow:inset 0 0 0 3px var(--accent)}
 /* the sign-in card reuses .card, so keep it still */
 .gate .card,.gate .card:hover,.gate .card:active{transform:none;box-shadow:var(--hs);cursor:default}
 .gate .card::before{display:none}
+
+/* legends: let long stage names use two lines instead of being cut off (full name also in the tooltip) */
+.pie .lg-i span{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.25}
+.pie .lg-i{align-items:start}
+.pie .lg-i i{margin-top:3px}
+.pie .lg-i b,.pie .lg-i small{line-height:1.25}
+/* sidebar scrollbar: thin and quiet so it doesn't read as a second border */
+.side{scrollbar-width:thin;scrollbar-color:var(--side-muted) transparent}
+.side::-webkit-scrollbar{width:4px}
+.side::-webkit-scrollbar-thumb{background:var(--side-muted)}
+.pie .lg{max-width:460px}

@@ -127,11 +127,16 @@
   }
   /* ---------- colour per value, stable across charts ---------- */
   const CMAP = new Map();
+  const TONE_RAMP = {good: ["#15803D", "#0F9F7A", "#65A30D", "#166534"], warn: ["#D97706", "#CA8A04", "#EA580C", "#92400E"], bad: ["#DC2626", "#BE123C", "#F87171", "#7F1D1D"], info: ["#1D4ED8", "#0EA5E9", "#7C3AED", "#60A5FA", "#1E3A8A"], neu: ["#737373", "#A3A3A3", "#404040", "#D4D4D4"]};
   function colorFor(sh, c, k, i) {
     if (k === EMPTY) return "#B8C2BF"; if (k === OTHER) return "#9AA5A1";
     const sc = c && BT.statusCol(sh);
-    if (sc && sc.id === c.id) { const m = BT.STATUS_META.get(String(k).trim().toLowerCase()); if (m) { const t = (BT.STATUS_CATS[m.cat] || {}).tone; const base = {good: "#15803D", warn: "#CA8A04", bad: "#DC2626", info: "#1D4ED8", neu: "#737373"}[t] || PALETTE[i % PALETTE.length]; return base; } }
-    const key = (c?.id || "") + "|" + k; if (!CMAP.has(key)) { const n = [...CMAP.keys()].filter(x => x.startsWith((c?.id || "") + "|")).length; CMAP.set(key, PALETTE[n % PALETTE.length]); }
+    if (sc && sc.id === c.id) { const m = BT.STATUS_META.get(String(k).trim().toLowerCase()); if (m) { const t = (BT.STATUS_CATS[m.cat] || {}).tone; const ramp = TONE_RAMP[t]; if (!ramp) return PALETTE[i % PALETTE.length];
+      // Several statuses can share a tone (e.g. "WIP" and "FF Testing WIP" are both in progress): give each its own shade of that tone
+      const key = "s|" + c.id + "|" + String(k).trim().toLowerCase(); if (!CMAP.has(key)) { const pre = "s|" + c.id + "|", used = new Set([...CMAP.entries()].filter(([x]) => x.startsWith(pre) || x.startsWith(c.id + "|")).map(([, v]) => v)); CMAP.set(key, ramp.find(x => !used.has(x)) || ramp[[...used].filter(x => ramp.includes(x)).length % ramp.length]); }
+      return CMAP.get(key); } }
+    const cid = c?.id || "", key = cid + "|" + k;
+    if (!CMAP.has(key)) { const used = new Set([...CMAP.entries()].filter(([x]) => x.startsWith(cid + "|") || x.startsWith("s|" + cid + "|")).map(([, v]) => v)); const n = [...CMAP.keys()].filter(x => x.startsWith(cid + "|")).length; CMAP.set(key, PALETTE.find(x => !used.has(x)) || PALETTE[n % PALETTE.length]); }
     return CMAP.get(key);
   }
   /* ---------- drawing (HTML + inline SVG, no chart library) ---------- */
@@ -157,11 +162,11 @@
       else path = donut ? `M ${p(R, a0)} A ${R} ${R} 0 ${large} 1 ${p(R, a1)} L ${p(r0, a1)} A ${r0} ${r0} 0 ${large} 0 ${p(r0, a0)} Z` : `M ${cx} ${cy} L ${p(R, a0)} A ${R} ${R} 0 ${large} 1 ${p(R, a1)} Z`;
       a0 = a1; return `<path d="${path}" style="fill:${c}" fill-rule="evenodd"${drill(w, it.k, it)} class="pz"><title>${esc(it.k)}: ${fmt(it.v)} (${Math.round(it.v / tot * 100)}%)</title></path>`; }).join("");
     return `<div class="pie"><svg viewBox="0 0 180 180" role="img" aria-label="${esc(w.title || "")}">${arcs}${donut ? `<text x="90" y="88" text-anchor="middle" class="pc-n">${fmt(tot)}</text><text x="90" y="106" text-anchor="middle" class="pc-l">total</text>` : ""}</svg>
-      <div class="lg">${d.items.map((it, i) => `<button type="button" class="lg-i"${drill(w, it.k, it)}><i style="background:${colorFor(sh, d.gc, it.k, i)}"></i><span>${esc(it.k)}</span><b>${fmt(it.v)}</b><small>${Math.round(it.v / tot * 100)}%</small></button>`).join("")}</div></div>`;
+      <div class="lg">${d.items.map((it, i) => `<button type="button" class="lg-i"${drill(w, it.k, it)}><i style="background:${colorFor(sh, d.gc, it.k, i)}"></i><span title="${esc(it.k)}">${esc(it.k)}</span><b>${fmt(it.v)}</b><small>${Math.round(it.v / tot * 100)}%</small></button>`).join("")}</div></div>`;
   }
   function drawStacked(w, d, sh) {
     const max = Math.max(...d.items.map(x => x.parts.reduce((a, b) => a + b.v, 0)), 1);
-    return `<div class="lg lg-row">${d.names.map((n, i) => `<span class="lg-i"><i style="background:${colorFor(sh, d.sc, n, i)}"></i><span>${esc(n)}</span></span>`).join("")}</div>
+    return `<div class="lg lg-row">${d.names.map((n, i) => `<span class="lg-i"><i style="background:${colorFor(sh, d.sc, n, i)}"></i><span title="${esc(n)}">${esc(n)}</span></span>`).join("")}</div>
       <div class="hb">${d.items.map(it => { const t = it.parts.reduce((a, b) => a + b.v, 0); return `<div class="hb-row"><span class="hb-l" title="${esc(it.k)}">${esc(it.k)}</span><span class="hb-t sb">${it.parts.filter(p => p.v).map((p, i) => `<i style="width:${p.v / max * 100}%;background:${colorFor(sh, d.sc, p.n, d.names.indexOf(p.n))}" title="${esc(it.k)} · ${esc(p.n)}: ${p.v}"></i>`).join("")}</span><span class="hb-v">${fmt(t)}</span></div>`; }).join("")}</div>`;
   }
   function drawLine(w, d) {
@@ -395,5 +400,18 @@
     window.addEventListener("afterprint", done);
     setTimeout(() => { try { window.print(); } catch (e) { BT.toast("Printing isn't available in this view."); done(); } }, 150);
   }
+  /* ---------- fill empty cells: stretch the last chart in a row into any space left beside it (display only, saved sizes unchanged) ---------- */
+  function packGrid() {
+    const g = document.getElementById("dgrid"); if (!g) return;
+    const kids = [...g.children]; kids.forEach(el => el.style.removeProperty("grid-column"));
+    if (g.querySelector('[draggable="true"]') || document.body.classList.contains("printing-dash")) return; // keep true sizes while editing the layout or printing
+    const cs = getComputedStyle(g), cols = cs.gridTemplateColumns.split(" ").filter(Boolean).length; if (cols < 2) return;
+    const gap = parseFloat(cs.columnGap) || 0, cw = (g.clientWidth - gap * (cols - 1)) / cols, rows = new Map();
+    kids.forEach(el => { const top = Math.round(el.offsetTop), span = Math.max(1, Math.round((el.offsetWidth + gap) / (cw + gap))); if (!rows.has(top)) rows.set(top, []); rows.get(top).push({el, span, left: el.offsetLeft}); });
+    rows.forEach(r => { const used = r.reduce((a, x) => a + x.span, 0); if (used >= cols) return; const last = r.sort((a, b) => a.left - b.left)[r.length - 1]; last.el.style.gridColumn = `span ${last.span + cols - used}`; });
+  }
+  let packT = null; const queuePack = () => { cancelAnimationFrame(packT); packT = requestAnimationFrame(packGrid); };
+  const mainEl = document.getElementById("main"); if (mainEl) new MutationObserver(queuePack).observe(mainEl, {childList: true, subtree: true});
+  window.addEventListener("resize", queuePack); window.addEventListener("afterprint", queuePack);
   window.BTDash = {renderView, navHTML, tabsHTML, sideHTML, sourceSheets, canEdit, printDash, colorFor, body, describe, compute, problem, TYPES, METRICS, createDashboard, addWidgets, openBuilder, dashList, cur, sheet, col, cats, rowsFor, num, resetMemo: () => { MEMO = null; }};
 })(window.BT);
