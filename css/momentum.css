@@ -373,3 +373,30 @@ table.xl .gc:focus{box-shadow:inset 0 0 0 3px var(--accent)}
 .side::-webkit-scrollbar{width:4px}
 .side::-webkit-scrollbar-thumb{background:var(--side-muted)}
 .pie .lg{max-width:460px}
+
+/* ===== UI polish pass 2 ===== */
+/* sheet tabs: no fade mask, it was fading the 3px rule under the tabs into a smear */
+.tabs{-webkit-mask-image:none;mask-image:none;overflow-x:auto;scrollbar-width:none}
+/* command palette: the whole box is the focus context, no second ring inside it */
+.cmdk-in input#cmdkIn:focus-visible,.cmdk-in input#cmdkIn:focus{outline:none!important}
+.cmdk-in:focus-within{box-shadow:inset 0 -3px 0 var(--accent)}
+/* checkbox rows inside fields read as options, not as field labels */
+.field label.ck,.ck{font-family:var(--f-body);text-transform:none;letter-spacing:0;font-size:14px;font-weight:500;justify-content:flex-start;gap:10px}
+.ck.head{font-weight:700}
+.ck:hover{background:var(--surface-2)}
+.ck input{width:18px;height:18px}
+/* buttons inside popovers keep the button look */
+.colmenu .btn,.cellpop .btn{font-family:var(--f-display);text-transform:uppercase;letter-spacing:.03em;justify-content:center}
+/* row checkbox clear of the red "important" edge */
+td.c-flag .rowck,th.c-flag .rowck{margin-left:12px}
+/* toast never covers dialog or drawer buttons on desktop */
+@media (min-width:761px){
+  body:has(.modal:not([hidden])) .toast,body:has(.cmdk) .toast{bottom:auto;top:calc(16px + env(safe-area-inset-top,0px));transform:translate(-50%,-20px)}
+  body:has(.modal:not([hidden])) .toast.show,body:has(.cmdk) .toast.show{transform:translate(-50%,0)}
+  body:has(.drawer.open) .toast{left:calc((100vw - min(760px,100vw)) / 2)}
+}
+/* dashboard edit mode: controls get their own row so narrow cards keep a readable title */
+.dw[draggable="true"] .dw-h{flex-direction:column-reverse;align-items:stretch;gap:10px}
+.dw[draggable="true"] .dw-a{justify-content:flex-end;flex-wrap:wrap;gap:4px}
+.dw-a{gap:4px}
+.dw-ib{width:28px;height:28px}

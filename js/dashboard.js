@@ -127,11 +127,11 @@
   }
   /* ---------- colour per value, stable across charts ---------- */
   const CMAP = new Map();
-  const TONE_RAMP = {good: ["#15803D", "#0F9F7A", "#65A30D", "#166534"], warn: ["#D97706", "#CA8A04", "#EA580C", "#92400E"], bad: ["#DC2626", "#BE123C", "#F87171", "#7F1D1D"], info: ["#1D4ED8", "#0EA5E9", "#7C3AED", "#60A5FA", "#1E3A8A"], neu: ["#737373", "#A3A3A3", "#404040", "#D4D4D4"]};
+  const TONE_RAMP = {good: ["#15803D", "#65A30D", "#0F9F7A", "#14532D"], warn: ["#D97706", "#92400E", "#EAB308", "#EA580C"], bad: ["#DC2626", "#9F1239", "#F87171", "#7F1D1D"], info: ["#1D4ED8", "#0EA5E9", "#7C3AED", "#1E3A8A", "#60A5FA"], neu: ["#737373", "#404040", "#A3A3A3", "#D4D4D4"]};
   function colorFor(sh, c, k, i) {
     if (k === EMPTY) return "#B8C2BF"; if (k === OTHER) return "#9AA5A1";
     const sc = c && BT.statusCol(sh);
-    if (sc && sc.id === c.id) { const m = BT.STATUS_META.get(String(k).trim().toLowerCase()); if (m) { const t = (BT.STATUS_CATS[m.cat] || {}).tone; const ramp = TONE_RAMP[t]; if (!ramp) return PALETTE[i % PALETTE.length];
+    if (sc && sc.id === c.id) { { const t = BT.tone(k); const ramp = TONE_RAMP[t]; // same tone as the status pill in the table if (!ramp) return PALETTE[i % PALETTE.length];
       // Several statuses can share a tone (e.g. "WIP" and "FF Testing WIP" are both in progress): give each its own shade of that tone
       const key = "s|" + c.id + "|" + String(k).trim().toLowerCase(); if (!CMAP.has(key)) { const pre = "s|" + c.id + "|", used = new Set([...CMAP.entries()].filter(([x]) => x.startsWith(pre) || x.startsWith(c.id + "|")).map(([, v]) => v)); CMAP.set(key, ramp.find(x => !used.has(x)) || ramp[[...used].filter(x => ramp.includes(x)).length % ramp.length]); }
       return CMAP.get(key); } }
