@@ -245,3 +245,14 @@ Use **Backup & restore** (tracker switcher) for a `.json` copy; it now includes 
 | Google Sheet import fails | Share the sheet as "Anyone with the link (Viewer)" or publish it to the web. You can also download it as .xlsx and use Upload Excel. |
 | "This website isn't on the Firebase authorized domains list" | Add `<your-username>.github.io` (section B.1.4). |
 | Old version still showing after upload | Wait 1–2 minutes and press Ctrl + Shift + R. |
+
+---
+
+## Look and feel: Momentum theme
+
+The interface uses the **Momentum** style from the habits app: black ink borders, hard offset shadows, square corners, Oswald uppercase headings, JetBrains Mono labels and Plus Jakarta Sans body text, with an amber accent.
+
+- `css/momentum.css` holds the whole look. It loads last and changes presentation only; remove its `<link>` in `index.html` to return to the previous design.
+- `fonts/` contains the three bundled fonts, so the look works without internet.
+- **Theme & appearance** offers six Momentum palettes (Momentum, Lagoon, Frost, Sakura, Violet, Mono) in light, dark or match-system mode. Density, contrast and font choices work as before.
+- People who saved a theme on the old design are moved to the Momentum palette once; their light/dark, density and contrast choices are kept.

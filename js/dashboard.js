@@ -11,7 +11,7 @@
   const $ = BT.$, esc = BT.esc;
   const TYPES = {kpi: "KPI", bar: "Column", hbar: "Bar", line: "Line (trend)", pie: "Pie", donut: "Donut", stacked: "Stacked bar", table: "Top list"};
   const METRICS = {count: "Count of entries", sum: "Sum", avg: "Average", min: "Minimum", max: "Maximum"};
-  const PALETTE = ["#0C8565", "#2F5DA8", "#F2A93B", "#BF3A31", "#7A5CC2", "#1B9AAA", "#C2577A", "#6B8E23", "#A6640A", "#4C6EF5", "#8A8F98"];
+  const PALETTE = ["#D97706", "#1D4ED8", "#15803D", "#DC2626", "#6D28D9", "#0F9F7A", "#C8327B", "#525252", "#A16207", "#2563EB", "#8A8A8A"]; // Momentum chart colours
   const EMPTY = "(Empty)", OTHER = "Other";
   const UI = {edit: false, drag: null, why: new Set()};
   const S = () => BT.S;
@@ -130,7 +130,7 @@
   function colorFor(sh, c, k, i) {
     if (k === EMPTY) return "#B8C2BF"; if (k === OTHER) return "#9AA5A1";
     const sc = c && BT.statusCol(sh);
-    if (sc && sc.id === c.id) { const m = BT.STATUS_META.get(String(k).trim().toLowerCase()); if (m) { const t = (BT.STATUS_CATS[m.cat] || {}).tone; const base = {good: "#167E57", warn: "#C98512", bad: "#BF3A31", info: "#2F5DA8", neu: "#7B8A86"}[t] || PALETTE[i % PALETTE.length]; return base; } }
+    if (sc && sc.id === c.id) { const m = BT.STATUS_META.get(String(k).trim().toLowerCase()); if (m) { const t = (BT.STATUS_CATS[m.cat] || {}).tone; const base = {good: "#15803D", warn: "#CA8A04", bad: "#DC2626", info: "#1D4ED8", neu: "#737373"}[t] || PALETTE[i % PALETTE.length]; return base; } }
     const key = (c?.id || "") + "|" + k; if (!CMAP.has(key)) { const n = [...CMAP.keys()].filter(x => x.startsWith((c?.id || "") + "|")).length; CMAP.set(key, PALETTE[n % PALETTE.length]); }
     return CMAP.get(key);
   }

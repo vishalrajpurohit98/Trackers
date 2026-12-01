@@ -3043,25 +3043,26 @@ async function doUndo() {
 function confetti() {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const c = $("#confetti"), ctx = c.getContext("2d"); c.width = innerWidth; c.height = innerHeight;
-  const cols = ["#0C8565","#3CC99A","#F2A93B","#2F5DA8","#F2857C"];
+  const cols = ["#D97706","#F59E0B","#111111","#1D4ED8","#DC2626"];
   const ps = Array.from({length: 120}, () => ({x: innerWidth * (.55 + Math.random() * .4), y: innerHeight * .9, vx: (Math.random() - .6) * 9, vy: -Math.random() * 15 - 6, r: Math.random() * 6 + 3, c: cols[Math.random() * cols.length | 0], a: Math.random() * 6}));
   let f = 0; (function tick() { ctx.clearRect(0, 0, c.width, c.height); ps.forEach(p => { p.x += p.vx; p.y += p.vy; p.vy += .45; p.a += .2; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.fillStyle = p.c; ctx.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2); ctx.restore(); }); if (++f < 90) requestAnimationFrame(tick); else ctx.clearRect(0, 0, c.width, c.height); })();
 }
 
 /* ---------- Themes ---------- */
-const TK = ["bg","surface","surface-2","line","muted","accent","accent-soft","accent-ink","side","side-ink","side-muted","side-hover","side-active"];
+/* Momentum stark palettes (from habits-momentum-ui): mono surfaces, ink edges, one accent per palette */
+const TK = ["bg","surface","surface-2","line","muted","accent","accent-soft","accent-ink","side","side-ink","side-muted","side-hover","side-active","ink"];
 const P = (...v) => Object.fromEntries(TK.map((k, i) => [k, v[i]]));
 const SKINS = {
-  jade:    {name:"Jade",     mood:"Calm & fresh",   light:P("#F2F6F4","#FFFFFF","#E8EFEC","#D3DED9","#5A6E68","#0C8565","#D5F0E6","#FFFFFF","#0C2A25","#DDEDE8","#8FB0A7","#143A33","#1B4C42"), dark:P("#0A1412","#111E1B","#172925","#24403A","#93AAA3","#3CC99A","#163D33","#06261D","#071110","#D7E8E2","#7E9C94","#0F221F","#16332D")},
-  ocean:   {name:"Ocean",    mood:"Clear & focused", light:P("#F1F5FA","#FFFFFF","#E6EDF6","#D0DBE8","#56677D","#1F5FD1","#DCE7FB","#FFFFFF","#0E2142","#DCE6F7","#8DA2C6","#17305A","#1F3E73"), dark:P("#0A101C","#111A2A","#172338","#24344F","#93A3BD","#6EA0FF","#172C52","#08162E","#070C16","#D6E1F5","#7D8FB0","#0F1A2E","#16264A")},
-  saffron: {name:"Saffron",  mood:"Warm & upbeat",  light:P("#FAF6EF","#FFFFFF","#F2EADC","#E5D9C4","#6E604B","#C2650A","#FBE5CC","#FFFFFF","#2B1E10","#F2E6D6","#B39B7D","#3A2916","#4C351C"), dark:P("#15100A","#1D1710","#261E15","#3A2E20","#B3A38C","#F2A04B","#3D2A14","#2A1604","#0F0B06","#EFE2D0","#A08B70","#1C150D","#2A1F12")},
-  plum:    {name:"Plum",     mood:"Creative",       light:P("#F6F3F9","#FFFFFF","#ECE6F3","#DCD3E8","#66597A","#7140C9","#E8DEFA","#FFFFFF","#23163A","#E8DFF6","#A797C4","#301F4E","#3E2963"), dark:P("#110D18","#191322","#21192D","#342846","#A99CBE","#B08BFF","#2E2150","#1A0B3A","#0B0812","#E4DAF4","#9584B4","#160F22","#241839")},
-  berry:   {name:"Berry",    mood:"Bold & lively",  light:P("#FAF3F5","#FFFFFF","#F3E6EA","#E7D2D9","#735A63","#C2185B","#FADBE6","#FFFFFF","#33111F","#F6DFE8","#C495A8","#43182A","#561F37"), dark:P("#170A0F","#201117","#2A1720","#432532","#C2A0AE","#FF6FA3","#4A1A2E","#33061A","#0F0609","#F2DCE5","#A9808F","#1E0D14","#2E1420")},
-  graphite:{name:"Graphite", mood:"Minimal",        light:P("#F4F4F2","#FFFFFF","#EAEAE6","#D8D8D2","#63635C","#1F1F1C","#E4E4DE","#FFFFFF","#1A1A18","#E9E9E4","#9C9C94","#262623","#33332F"), dark:P("#0E0E0D","#171716","#1F1F1D","#30302D","#A3A39B","#F2B13B","#3A2E15","#1A1204","#080807","#E6E6E0","#8E8E86","#141413","#22221F")},
+  momentum: {name:"Momentum", mood:"Signature amber", light:P("#F2F2F2","#FFFFFF","#EDEDED","#000000","#4A4A4A","#D97706","#FAECDC","#FFFFFF","#FFFFFF","#000000","#4A4A4A","#F2F2F2","#000000","#000000"), dark:P("#000000","#0B0B0B","#161616","#FFFFFF","#A3A3A3","#F59E0B","#3A280B","#000000","#0B0B0B","#FFFFFF","#A3A3A3","#161616","#FFFFFF","#FFFFFF")},
+  lagoon:   {name:"Lagoon", mood:"Calm & fresh", light:P("#F2F2F2","#FFFFFF","#EDEDED","#000000","#4A4A4A","#0F9F7A","#DDF2EC","#FFFFFF","#FFFFFF","#000000","#4A4A4A","#F2F2F2","#000000","#000000"), dark:P("#000000","#0B0B0B","#161616","#FFFFFF","#A3A3A3","#2FC6A0","#123029","#000000","#0B0B0B","#FFFFFF","#A3A3A3","#161616","#FFFFFF","#FFFFFF")},
+  frost:    {name:"Frost", mood:"Clear & focused", light:P("#F2F2F2","#FFFFFF","#EDEDED","#000000","#4A4A4A","#2563EB","#E0E9FC","#FFFFFF","#FFFFFF","#000000","#4A4A4A","#F2F2F2","#000000","#000000"), dark:P("#000000","#0B0B0B","#161616","#FFFFFF","#A3A3A3","#60A5FA","#1C2A3B","#000000","#0B0B0B","#FFFFFF","#A3A3A3","#161616","#FFFFFF","#FFFFFF")},
+  sakura:   {name:"Sakura", mood:"Bold & lively", light:P("#F2F2F2","#FFFFFF","#EDEDED","#000000","#4A4A4A","#C8327B","#F7E2ED","#FFFFFF","#FFFFFF","#000000","#4A4A4A","#F2F2F2","#000000","#000000"), dark:P("#000000","#0B0B0B","#161616","#FFFFFF","#A3A3A3","#F472B6","#3A202D","#000000","#0B0B0B","#FFFFFF","#A3A3A3","#161616","#FFFFFF","#FFFFFF")},
+  violet:   {name:"Violet", mood:"Creative", light:P("#F2F2F2","#FFFFFF","#EDEDED","#000000","#4A4A4A","#6D28D9","#EBE1FA","#FFFFFF","#FFFFFF","#000000","#4A4A4A","#F2F2F2","#000000","#000000"), dark:P("#000000","#0B0B0B","#161616","#FFFFFF","#A3A3A3","#A78BFA","#2A253B","#000000","#0B0B0B","#FFFFFF","#A3A3A3","#161616","#FFFFFF","#FFFFFF")},
+  mono:     {name:"Mono", mood:"Pure black & white", light:P("#F2F2F2","#FFFFFF","#EDEDED","#000000","#4A4A4A","#000000","#E6E6E6","#FFFFFF","#FFFFFF","#000000","#4A4A4A","#F2F2F2","#000000","#000000"), dark:P("#000000","#0B0B0B","#161616","#FFFFFF","#A3A3A3","#FFFFFF","#242424","#000000","#0B0B0B","#FFFFFF","#A3A3A3","#161616","#FFFFFF","#FFFFFF")},
 };
-let TH = {skin:"jade", mode:"system", density:"comfy", contrast:"std", font:"figtree", headFont:"display"};
+let TH = {skin:"momentum", mode:"system", density:"comfy", contrast:"std", font:"jakarta", headFont:"display", ui:2};
 const FONTS = {
-  figtree:  {name:"Figtree", w:"400;500;600;700", note:"Default · friendly"},
+  figtree:  {name:"Figtree", w:"400;500;600;700", note:"Friendly"},
   inter:    {name:"Inter", w:"400;500;600;700", note:"Crisp UI standard"},
   roboto:   {name:"Roboto", w:"400;500;700", note:"Android / Google"},
   opensans: {name:"Open Sans", w:"400;500;600;700", note:"Neutral, very readable"},
@@ -3075,12 +3076,12 @@ const FONTS = {
   dmsans:   {name:"DM Sans", w:"400;500;600;700", note:"Light and airy"},
   worksans: {name:"Work Sans", w:"400;500;600;700", note:"Plain and sturdy"},
   noto:     {name:"Noto Sans", w:"400;500;600;700", note:"Wide language support"},
-  jakarta:  {name:"Plus Jakarta Sans", w:"400;500;600;700", note:"Sharp, contemporary"},
+  jakarta:  {name:"Plus Jakarta Sans", w:"400;500;600;700", note:"Default · Momentum"},
   atkinson: {name:"Atkinson Hyperlegible", w:"400;700", note:"Built for low vision"},
   lexend:   {name:"Lexend", w:"400;500;600;700", note:"Eases reading strain"},
   system:   {name:"System default", sys:true, note:"Your device's own font"},
 };
-const loadedFonts = new Set(["Figtree"]);
+const loadedFonts = new Set(["Plus Jakarta Sans"]); // bundled locally in /fonts
 function loadFont(key) {
   const f = FONTS[key]; if (!f || f.sys || loadedFonts.has(f.name)) return; loadedFonts.add(f.name);
   const l = document.createElement("link"); l.rel = "stylesheet"; l.href = `https://fonts.googleapis.com/css2?family=${f.name.replace(/ /g, "+")}:wght@${f.w}&display=swap`; document.head.appendChild(l);
@@ -3088,8 +3089,11 @@ function loadFont(key) {
 const hex2 = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const mixHex = (a, b, t) => { const x = hex2(a), y = hex2(b); return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, "0")).join(""); };
 const HC = {light: {good:"#0B5E3E", warn:"#7A4600", bad:"#9A1F17", neu:"#3F4D49", info:"#1C3F80"}, dark: {good:"#8BF0C4", warn:"#FFD08A", bad:"#FFB0A8", neu:"#D0DCD8", info:"#B9D0FF"}};
-try { TH = {...TH, ...JSON.parse(localStorage.getItem("bcp-theme") || "{}")}; } catch (e) {}
-if (!SKINS[TH.skin]) TH.skin = "jade";
+try { const saved = JSON.parse(localStorage.getItem("bcp-theme") || "{}") || {};
+  // One-time move to the Momentum look: older saved themes keep mode, density and contrast, but get the new palette and font
+  if (saved.ui !== 2) { delete saved.skin; if (!saved.font || saved.font === "figtree") delete saved.font; delete saved.headFont; saved.ui = 2; }
+  TH = {...TH, ...saved}; } catch (e) {}
+if (!SKINS[TH.skin]) TH.skin = "momentum";
 const root = document.documentElement; let hostTheme = root.getAttribute("data-theme"), weSet = false;
 function isDark() { const a = root.getAttribute("data-theme"); return a ? a === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; }
 let applying = false;
@@ -3110,7 +3114,7 @@ function applyTheme() {
   Object.entries(pal).forEach(([k, v]) => root.style.setProperty("--" + k, v));
   Object.keys(HC.light).forEach(k => (C === "high" || C === "max") ? root.style.setProperty("--" + k, HC[dark ? "dark" : "light"][k]) : root.style.removeProperty("--" + k));
   root.dataset.density = TH.density; root.dataset.contrast = C;
-  const f = FONTS[TH.font] || FONTS.figtree; loadFont(TH.font);
+  const f = FONTS[TH.font] || FONTS.jakarta; loadFont(TH.font);
   const stack = f.sys ? `ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif` : `"${f.name}",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif`;
   root.style.setProperty("--f-body", stack);
   if (TH.headFont === "same") root.style.setProperty("--f-display", stack); else root.style.removeProperty("--f-display");
@@ -3145,7 +3149,7 @@ function openThemeDialog() {
         <button type="button" class="choice" data-v="max" aria-pressed="${TH.contrast === "max"}"><b>Maximum</b><span>Black on white, bold statuses</span></button></div></div>
       <div class="field"><span class="lbl">Font</span><div class="fontgrid" id="th_font">${Object.entries(FONTS).map(([k, f]) => `<button type="button" class="choice fontc" data-v="${k}" aria-pressed="${TH.font === k}"><b style="font-family:${f.sys ? "system-ui" : `'${f.name}'`},system-ui;font-size:17px;font-weight:600">${esc(f.name)}</b><span style="font-family:${f.sys ? "system-ui" : `'${f.name}'`},system-ui;font-size:13px;color:var(--ink)">Login API fails · 21 Sep</span><span>${esc(f.note)}</span></button>`).join("")}</div></div>
       <div class="field"><span class="lbl">Headings</span><div class="choices" id="th_head">
-        <button type="button" class="choice" data-v="display" aria-pressed="${TH.headFont !== "same"}"><b style="font-family:'Bricolage Grotesque'">Display font</b><span>Bold, characterful headings</span></button>
+        <button type="button" class="choice" data-v="display" aria-pressed="${TH.headFont !== "same"}"><b style="font-family:'Oswald';text-transform:uppercase">Oswald display</b><span>Condensed, uppercase headings</span></button>
         <button type="button" class="choice" data-v="same" aria-pressed="${TH.headFont === "same"}"><b>Same as text</b><span>One font everywhere</span></button></div></div>
       <span class="hint">Your theme is saved in this browser and doesn't change what teammates see.</span>`,
     mount: root2 => {
@@ -3158,7 +3162,7 @@ function openThemeDialog() {
       const hd = root2.querySelector("#th_head"); pressGroup(hd, ".choice", "v"); hd.addEventListener("pick", () => { TH.headFont = hd.dataset.v; applyTheme(); });
       if (!document.getElementById("fontPreviewCss")) { const l = document.createElement("link"); l.id = "fontPreviewCss"; l.rel = "stylesheet"; l.href = "https://fonts.googleapis.com/css2?" + Object.values(FONTS).filter(f => !f.sys).map(f => "family=" + f.name.replace(/ /g, "+") + ":wght@" + (f.w.includes("600") ? "400;600" : "400;700")).join("&") + "&text=" + encodeURIComponent("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789·") + "&display=swap"; document.head.appendChild(l); }
     },
-    onSave: () => { saveTheme(); toast(`Appearance saved · ${SKINS[TH.skin].name}, ${(FONTS[TH.font] || FONTS.figtree).name}`); },
+    onSave: () => { saveTheme(); toast(`Appearance saved · ${SKINS[TH.skin].name}, ${(FONTS[TH.font] || FONTS.jakarta).name}`); },
     onCancel: () => { TH = before; applyTheme(); }
   });
 }
