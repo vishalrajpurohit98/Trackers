@@ -452,3 +452,24 @@ body.viewonly [data-act=links],body.viewonly [data-act=aiset],body.collab [data-
 .mbox .seg,.mbox .aitabs{flex:none;align-self:flex-start}
 #aipane{display:flex;flex-direction:column;gap:16px} #aipane>.banner{margin:0} #aipane .field{flex:none}
 @media (max-width:760px){.topbar>.trkm{flex:1 1 0;min-width:0} .trkm>.btn{max-width:100%;justify-content:flex-start!important} .trkm .tn{max-width:none;min-width:0} .topbar>*:not(.trkm):not(.tabs){flex-shrink:0}}
+
+/* ---------- Settings window ---------- */
+.setwrap{display:grid;grid-template-columns:180px minmax(0,1fr);gap:24px;min-height:340px}
+.setnav{display:flex;flex-direction:column;gap:2px;border-right:1px solid var(--line);padding-right:14px}
+.setnav button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:var(--r-md);font-weight:500;white-space:nowrap}
+.setnav svg,.setrow svg{width:17px;height:17px;flex:none;color:var(--muted)}
+.setnav button:hover{background:var(--surface-2)} .setnav button[aria-current="true"]{background:var(--side-active);font-weight:700}
+.setpane{display:flex;flex-direction:column;gap:14px;min-width:0} .setpane h3{margin:0;font-size:18px;font-weight:700}
+.setrows{display:flex;flex-direction:column}
+.setrow{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:14px;padding:12px 8px;border-top:1px solid var(--line)}
+.setrow:last-child{border-bottom:1px solid var(--line)} .setrow:hover{background:var(--surface-2)}
+.setrow .st{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px} .setrow b{font-weight:600} .setrow small{font-size:14px;color:var(--muted)}
+.setrow .sv{flex:none;max-width:40%;text-align:right;font-size:14px;color:var(--muted)} .setrow .sv.late{color:var(--bad)} .setrow svg{transform:rotate(-90deg)}
+.trk-pop button svg{width:17px;height:17px;flex:none;color:var(--muted)}
+.trk-pop [data-act="settings"]{display:flex;align-items:center;gap:10px}
+.sideset{margin:0!important;border-style:solid!important;font-weight:600}
+body.viewonly .sideset,body.collab .sideset{display:none!important}
+@media (min-width:1150px){.toolbar .menu-pop.wide{grid-template-columns:repeat(3,max-content)}}
+@media (max-width:760px){.setwrap{grid-template-columns:minmax(0,1fr);gap:14px;min-height:0} .setnav{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:0 0 10px;scrollbar-width:none} .setnav svg{display:none} .setrow{padding:12px 0;gap:8px}}
+@media (min-width:1025px) and (max-width:1520px){.app:not(.noside) .toolbar .btn:not(.primary):not(.urg) .bl{display:none}}
+.trk-pop .sub{white-space:nowrap}

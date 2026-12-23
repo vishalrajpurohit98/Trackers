@@ -480,7 +480,7 @@ document.addEventListener("click", e => {
   if (e.target.closest("[data-act]")?.dataset.act === "dashshare") { const d = S.dashboards[S.dashId]; if (d) openDashShare({id: S.dashId, ...d}); }
 });
 /* ---- collaborator side ---- */
-const OWNER_ONLY = new Set(["newsheet", "newtracker", "edittracker", "delsheet", "dupsheet", "editsheet", "splitsec", "statusset", "workflow", "assignset", "people", "remarkset", "cardset", "holidays", "share", "import", "importx", "addcol", "addaging", "addcolq", "noteedit", "noteclear", "notesave", "newdash", "dashshare", "backup", "xlupdate", "links", "aiset"]);
+const OWNER_ONLY = new Set(["newsheet", "newtracker", "edittracker", "delsheet", "dupsheet", "editsheet", "splitsec", "statusset", "workflow", "assignset", "people", "remarkset", "cardset", "holidays", "share", "import", "importx", "addcol", "addaging", "addcolq", "noteedit", "noteclear", "notesave", "newdash", "dashshare", "backup", "xlupdate", "links", "aiset", "settings"]);
 function collabGuards() {
   document.body.classList.add("collab");
   document.addEventListener("click", e => {
@@ -706,7 +706,7 @@ function renderNav() {
   $("#trkMark").textContent = ct ? (ct.short || shortOf(ct.name)) : "+";
   $("#trkMark").style.background = ct ? trackerColor(ct) : ""; $("#trkMark").style.color = ct ? "#fff" : "";
   $("#trkPop").innerHTML = trackerList().map(t => `<button type="button" data-trk="${esc(t.id)}"><span class="mini" style="background:${trackerColor(t)}">${esc(t.short || shortOf(t.name))}</span><span>${esc(t.name)}</span><span class="sub">${sheetList(t.id).length} sheets</span></button>`).join("") +
-    `<hr><button type="button" class="add" data-act="newtracker">+ New tracker (another bank)</button><button type="button" data-act="backup">Backup &amp; restore…</button>${ct ? `<button type="button" data-act="share">Share sheets from ${esc(ct.name)}…</button><button type="button" data-act="import">Add sheets to ${esc(ct.name)} from Excel…</button><button type="button" data-act="workflow">Status workflow for ${esc(ct.name)}…</button><button type="button" data-act="people">People & owners for ${esc(ct.name)} (${peopleOf(ct.id).people.length})…</button><button type="button" data-act="holidays">Holiday calendar for ${esc(ct.name)} (${(S.trackers[ct.id]?.holidays || []).length})…</button><button type="button" data-act="edittracker">Rename or delete ${esc(ct.name)}…</button>` : ""}`;
+    `<hr><button type="button" class="add" data-act="newtracker">+ New tracker</button>${ct ? `<button type="button" data-act="settings">${GEAR} Settings for ${esc(ct.name)}</button>` : `<button type="button" data-act="backup">Backup &amp; restore…</button>`}`;
   $("#navHome").innerHTML = window.BTDash ? window.BTDash.navHTML() : "";
   $("#nav").innerHTML = (window.BTDash ? window.BTDash.sideHTML() : "") + sheetList().map((s, i) => `<button type="button" data-sheet="${esc(s.id)}" aria-current="${S.view === "sheet" && S.sheetId === s.id}"><span class="dot" style="background:${SWATCH[i % SWATCH.length]}"></span><span class="nm">${esc(s.name)}</span><span class="ct">${rowsOf(s.id).length}</span></button>`).join("");
 }
@@ -732,11 +732,12 @@ function render() {
   S.lastSheet = null; S.sel.clear();
   renderHome(main);
 }
+const GEAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg>';
 function trkMenuHTML() {
   const ct = curTracker(); if (!ct) return "";
   const mark = `<span class="tmark" style="background:${trackerColor(ct)}"></span>`;
   if (VIEWONLY || window.BT_COLLAB) return `<span class="trkm-name">${mark}${esc(ct.name)}</span>`;
-  return `<div class="menu trkm"><button class="btn ghost" type="button" data-act="trkmenu" aria-haspopup="true" title="Switch tracker, project settings">${mark}<span class="tn">${esc(ct.name)}</span>${ICON.down}</button><div class="menu-pop left" id="trkMenu" hidden>${$("#trkPop").innerHTML}</div></div>`;
+  return `<div class="menu trkm"><button class="btn ghost" type="button" data-act="trkmenu" aria-haspopup="true" title="Switch tracker">${mark}<span class="tn">${esc(ct.name)}</span>${ICON.down}</button><div class="menu-pop left" id="trkMenu" hidden>${$("#trkPop").innerHTML}</div></div>`;
 }
 function topbar(crumb, extra = "") {
   const signed = !$("#userChip").hidden, st = $("#sync").dataset.s;
@@ -745,13 +746,12 @@ function topbar(crumb, extra = "") {
     <button class="cmdk-btn" type="button" data-act="cmdk" title="Search everything (Ctrl+K)" aria-label="Search everything">${ICON.search}<span class="cl">Search</span><span class="kbd">Ctrl K</span></button>
     ${aiOK() ? `<button class="btn ghost aibtn" type="button" data-act="ai" title="AI assistant" aria-label="AI assistant">${ICON.spark}<span class="bl">AI</span></button>` : ""}
     <span class="tsync" data-s="${esc(st)}" title="${esc($("#syncTxt").textContent)}"><i></i><span>${st === "ok" ? "Saved" : st === "saving" ? "Saving…" : st === "offline" ? "Offline" : "Connecting…"}</span></span>
-    <div class="menu"><button class="btn ghost" type="button" data-act="moremenu" aria-haspopup="true" aria-label="More" title="Share, import, download, theme">${ICON.dots}</button><div class="menu-pop" id="moreMenu" hidden>
+    <div class="menu"><button class="btn ghost" type="button" data-act="moremenu" aria-haspopup="true" aria-label="More" title="Share, import, download, settings">${ICON.dots}</button><div class="menu-pop" id="moreMenu" hidden>
       <button type="button" data-act="share">${SHARE_ICON} Share sheets…</button>
       ${VIEWONLY || window.BT_COLLAB || !ME ? "" : `<button type="button" data-act="links">${SHARE_ICON} Shared links<span class="n">${Object.values(SHARES).filter(m => !linkExpired(m)).length + Object.values(S.dashboards || {}).filter(d => Object.keys(shareOf(d)).length).length || ""}</span></button>`}
       <button type="button" data-act="import">${ICON.ul} Import Excel…</button>
       <button type="button" data-act="export">${ICON.dl} Download…</button><hr>
-      ${AI_ON && !VIEWONLY && !window.BT_COLLAB ? `<button type="button" data-act="aiset">${ICON.spark} AI settings</button>` : ""}
-      <button type="button" data-act="theme">${ICON.palette} Theme &amp; appearance</button>
+      ${VIEWONLY || window.BT_COLLAB ? `<button type="button" data-act="theme">${ICON.palette} Theme &amp; appearance</button>` : `<button type="button" data-act="settings">${GEAR} Settings</button>`}
       <button type="button" data-act="fullscreen">${S.full ? ICON.shrink : ICON.expand} ${S.full ? "Exit full screen" : "Full screen"}<span class="kbd">F</span></button>
       <button type="button" data-act="keys">${ICON.format} Keyboard shortcuts<span class="kbd">?</span></button>
       ${signed ? `<hr><span class="mu">${esc($("#userEmail").textContent)}</span><button type="button" data-act="signout">Sign out</button>` : ""}</div></div></div>
@@ -1149,11 +1149,10 @@ function renderSheet(main) {
     <button class="btn" type="button" data-act="fmt" title="Table format: gridlines, row height, hidden columns" aria-label="Table format">${ICON.format}<span class="bl">Format</span>${vp.hidden.length ? ` <span class="badge">${vp.hidden.length}</span>` : ""}</button>
     ${canGroup && layout === "table" ? `<button class="btn" type="button" data-act="group" aria-pressed="${grouped}" title="Group rows by who they are with">${ICON.side}<span class="bl">Group</span></button>` : ""}
     <button class="btn primary" type="button" data-act="add">${ICON.plus} Add entry <span class="kbd">N</span></button>
-    <div class="menu"><button class="btn ghost" type="button" data-act="sheetmenu" aria-haspopup="true" aria-label="Sheet settings" title="Sheet settings">${ICON.dots}<span class="bl">Settings</span></button><div class="menu-pop wide" id="sheetMenu" hidden>
+    <div class="menu"><button class="btn ghost" type="button" data-act="sheetmenu" aria-haspopup="true" aria-label="Sheet settings" title="Sheet settings">${ICON.dots}<span class="bl">Sheet settings</span></button><div class="menu-pop wide" id="sheetMenu" hidden>
       <div class="mg"><b>Entries</b><button type="button" data-act="paste">Paste rows from Excel…</button><button type="button" data-act="xlupdate">Upload edited Excel…</button><button type="button" data-act="exportone">Download this sheet</button>${unflagged.length ? `<button type="button" data-act="markred">Mark ${unflagged.length} late as important</button>` : ""}</div>
       <div class="mg"><b>Columns</b><button type="button" data-act="addcol">Add a column</button><button type="button" data-act="addaging">Add an aging column</button><button type="button" data-act="statusset">Status column…</button><button type="button" data-act="assignset">Assignee & owner…</button><button type="button" data-act="remarkset">Remark column…</button><button type="button" data-act="cardset">Card heading & fields…</button></div>
-      <div class="mg"><b>This sheet</b><button type="button" data-act="editsheet">Rename sheet / edit columns</button><button type="button" data-act="noteedit">${sh.note ? "Edit note" : "Add a note"}</button><button type="button" data-act="share">Share sheets…</button><button type="button" data-act="dupsheet">Duplicate sheet structure</button><button type="button" data-act="splitsec">Split into sections (by headings)</button><button type="button" class="red" data-act="delsheet">Delete sheet…</button></div>
-      <div class="mg"><b>Whole project</b><button type="button" data-act="workflow">Status workflow…</button><button type="button" data-act="people">People & owners…</button><button type="button" data-act="holidays">Holiday calendar…</button></div></div></div>
+      <div class="mg"><b>This sheet</b><button type="button" data-act="editsheet">Rename sheet / edit columns</button><button type="button" data-act="noteedit">${sh.note ? "Edit note" : "Add a note"}</button><button type="button" data-act="share">Share sheets…</button><button type="button" data-act="dupsheet">Duplicate sheet structure</button><button type="button" data-act="splitsec">Split into sections (by headings)</button><button type="button" class="red" data-act="delsheet">Delete sheet…</button></div></div></div>
   </div>
   ${filterRow}
   ${body}`;
@@ -2795,11 +2794,63 @@ function openDialog(o) {
   $("#dEyebrow").textContent = o.eyebrow || ""; $("#dTitle").textContent = o.title || "";
   $("#dSave").textContent = o.saveLabel || "Save"; $("#dCancel").hidden = /^(Done|Close)$/.test(o.saveLabel || "") && !o.onCancel; // nothing to cancel
   const del = $("#dDelete"); del.hidden = !o.onDelete; del.classList.remove("armed"); del.textContent = o.deleteLabel || "Delete";
+  document.querySelector("#dlg .mbox").classList.remove("wide");
+  { const old = $("#dBody"); old.replaceWith(old.cloneNode(false)); } // a fresh body, so handlers from the previous window are gone
   $("#dBody").innerHTML = o.body(); o.mount && o.mount($("#dBody"));
   $("#dlg").hidden = false;
   setTimeout(() => $("#dBody").querySelector("input:not([type=checkbox]),select,textarea")?.focus(), 50);
 }
-function closeDialog(saved) { if (saved !== true && DLG?.onCancel) DLG.onCancel(); $("#dlg").hidden = true; DLG = null; }
+function closeDialog(saved) {
+  if (saved !== true && DLG?.onCancel) DLG.onCancel(); $("#dlg").hidden = true; DLG = null;
+  if (SET_BACK) setTimeout(() => { if (!SET_BACK || !$("#dlg").hidden) return; const sec = SET_BACK; SET_BACK = null; if ($("#modal").hidden && !drawerOpen()) openSettings(sec); }, 0);
+}
+/* ---------- Settings: one place for tracker, sharing, data, AI and appearance ---------- */
+let SET_BACK = null, SET_SEC = "tracker"; // a window opened from Settings returns to Settings when it closes
+const SET_RETURNS = new Set(["people", "workflow", "holidays", "links", "backup", "aiset", "theme", "keys"]);
+function openSettings(sec) {
+  if (VIEWONLY || window.BT_COLLAB) return openThemeDialog();
+  SET_SEC = sec || "tracker";
+  const n = (v, w) => plural(v, w), secs = () => {
+    const ct = curTracker(), t = ct && S.trackers[ct.id] || {}, P = ct ? peopleOf(ct.id) : {people: [], owners: []};
+    const lk = Object.values(SHARES).filter(m => !linkExpired(m)), noEnd = lk.filter(m => !m.expiresAt).length, ppl = Object.values(S.dashboards || {}).filter(d => Object.keys(shareOf(d)).length).length;
+    return {
+      tracker: {name: "Tracker", icon: ICON.format, rows: ct ? [
+        ["people", "People & owners", "Who can be assigned, and which organisation each person belongs to", P.people.length ? `${P.people.length} ${P.people.length === 1 ? "person" : "people"}` : "None yet"],
+        ["workflow", "Status workflow", "The stages an entry moves through, and which count as On hold or Closed", n(statusesOf(ct.id).length, "stage")],
+        ["holidays", "Holiday calendar", "Dates skipped when counting working days", (t.holidays || []).length ? n(t.holidays.length, "date") : "None yet"],
+        ["edittracker", "Name and short code", "Rename this tracker, or delete it with all its sheets", ct.short || shortOf(ct.name)]] : []},
+      sharing: {name: "Sharing", icon: SHARE_ICON, rows: [
+        ...(ct ? [["share", "Share sheets", `Give people access to sheets in ${ct.name}`, ""]] : []),
+        ["links", "Shared links", "Everything shared from all trackers. Change end dates or turn links off", noEnd ? `${noEnd} with no end date` : `${lk.length + ppl} active`, noEnd > 0]]},
+      data: {name: "Data", icon: ICON.dl, rows: [
+        ...(ct ? [["import", "Import from Excel", `Add sheets to ${ct.name} from a workbook`, ""], ["export", "Download as Excel", "Choose sheets, dashboards and which entries to include", ""]] : []),
+        ["backup", "Backup & restore", "Save a full copy of every tracker, or bring one back", ""]]},
+      ...(AI_ON ? {ai: {name: "AI", icon: ICON.spark, rows: [["aiset", "AI settings", "Turn AI on or off for each tracker, and set your Gemini key and model", !AI.key ? "No key yet" : ct && !aiAllowed(ct.id) ? `Off for ${ct.name}` : "On"]]}} : {}),
+      app: {name: "Appearance", icon: ICON.palette, rows: [
+        ["theme", "Theme & appearance", "Colours, light or dark, spacing, text contrast and font", `${SKINS[TH.skin]?.name || "Simple"}, ${({light: "light", dark: "dark"})[TH.mode] || "matches device"}`],
+        ["keys", "Keyboard shortcuts", "See every shortcut", ""]]},
+    };
+  };
+  openDialog({
+    eyebrow: "", title: "Settings", saveLabel: "Close",
+    body: () => `<div class="setwrap"><nav class="setnav" aria-label="Settings sections"></nav><div class="setpane"></div></div>`,
+    mount: root => {
+      const nav = root.querySelector(".setnav"), pane = root.querySelector(".setpane");
+      const draw = () => {
+        const X = secs(), T = trackerList(), ct = curTracker(), cur = X[SET_SEC] || X.tracker;
+        nav.innerHTML = Object.entries(X).map(([k, x]) => `<button type="button" data-sec="${k}" aria-current="${x === cur}">${x.icon}<span>${x.name}</span></button>`).join("");
+        pane.innerHTML = `<h3>${cur.name}</h3>${cur === X.tracker ? (ct ? `<div class="field"><label for="set_trk">Settings for</label><select class="inp" id="set_trk">${T.map(t => `<option value="${esc(t.id)}"${t.id === ct.id ? " selected" : ""}>${esc(t.name)}</option>`).join("")}</select></div>` : `<p class="hint">Create a tracker first. Its settings will appear here.</p><button type="button" class="btn primary" data-act="newtracker">New tracker</button>`) : ""}
+          <div class="setrows">${cur.rows.map(([a, t, d, v, warn]) => `<button type="button" class="setrow" data-act="${a}"><span class="st"><b>${esc(t)}</b><small>${esc(d)}</small></span>${v ? `<span class="sv ${warn ? "late" : ""}">${esc(v)}</span>` : ""}${ICON.down}</button>`).join("")}</div>`;
+        const sel = pane.querySelector("#set_trk"); if (sel) sel.onchange = () => { setTracker(sel.value); draw(); pane.querySelector("#set_trk")?.focus(); };
+      };
+      nav.onclick = e => { const b = e.target.closest("[data-sec]"); if (!b) return; SET_SEC = b.dataset.sec; draw(); nav.querySelector(`[data-sec="${SET_SEC}"]`).focus(); };
+      pane.onclick = e => { const b = e.target.closest("[data-act]"); if (!b) return; closeDialog(true); if (SET_RETURNS.has(b.dataset.act)) SET_BACK = SET_SEC; }; // the app's own click handler then opens the window
+      draw();
+    },
+    onSave: () => {}
+  });
+  document.querySelector("#dlg .mbox").classList.add("wide");
+}
 $("#dClose").onclick = closeDialog; $("#dCancel").onclick = closeDialog;
 $("#dlg").addEventListener("click", e => { if (e.target.id === "dlg") closeDialog(); });
 $("#dSave").onclick = async () => { if (DLG && (await DLG.onSave($("#dBody"))) !== false) closeDialog(true); };
@@ -3073,7 +3124,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenus()
 document.addEventListener("click", e => {
   if (!e.target.closest(".trk")) { $("#trkPop").hidden = true; $("#trkBtn").setAttribute("aria-expanded", "false"); }
   const b = e.target.closest("[data-sheet],[data-home],[data-open],[data-act],[data-layout],[data-filter],[data-sort],[data-trk],[data-fedit],[data-fdel],[data-imp],[data-colmenu],[data-rmksum],td[data-cell]");
-  if (!b || b.closest("#drawer") || b.closest("#modal") || b.closest("#dlg")) { if (!e.target.closest(".menu")) $("#sheetMenu")?.setAttribute("hidden", ""); return; }
+  if (!b || b.closest("#drawer") || b.closest("#modal") || (b.closest("#dlg") && !b.closest(".setpane"))) { if (!e.target.closest(".menu")) $("#sheetMenu")?.setAttribute("hidden", ""); return; }
   if (!b.closest(".menu")) $("#sheetMenu")?.setAttribute("hidden", "");
   if (b.closest("#trkPop")) $("#trkPop").hidden = true;
   if (b.dataset.rmksum !== undefined) { openRemarkSummaryPop(b); }
@@ -3111,6 +3162,7 @@ document.addEventListener("click", e => {
     case "share": openSheetAccess(); break;
     case "links": openLinks(); break;
     case "aiset": openAI("settings"); break;
+    case "settings": openSettings(); break;
     case "keys": openKeys(); break;
     case "export": openExport(S.view === "sheet" ? "sheet" : S.view === "dash" ? "dash" : "tracker"); break;
     case "exportone": openExport("sheet"); break;
@@ -3191,7 +3243,7 @@ function ckActions() {
     inSheet && ["New entry", "add", "N"], ["New sheet", "newsheet"], ["New dashboard (AI suggestions)", "newdash"], ["Import sheets from Excel", "import"], ["Download Excel", "export"],
     inSheet && ["Filter this sheet", "filter"], inSheet && ["Format table", "fmt"], ["Theme & appearance", "theme"], ["Full screen", "fullscreen", "F"],
     ct && [`Status workflow for ${ct.name}`, "workflow"], ct && [`People & owners for ${ct.name}`, "people"], ct && [`Holiday calendar for ${ct.name}`, "holidays"],
-    ["Share sheets (view-only link)", "share"], ["Shared links (see all, turn off)", "links"], ["New tracker (another bank)", "newtracker"], ["Keyboard shortcuts", "keys", "?"], aiOK() && ["Ask AI", "ai"]
+    ["Share sheets (view-only link)", "share"], ["Shared links (see all, turn off)", "links"], ["Settings", "settings"], ["New tracker (another bank)", "newtracker"], ["Keyboard shortcuts", "keys", "?"], aiOK() && ["Ask AI", "ai"]
   ].filter(Boolean).map(([label, act, k]) => ({kind: "act", label, act, k}));
 }
 function openCmdk() {

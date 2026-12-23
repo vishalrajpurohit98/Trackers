@@ -132,7 +132,7 @@ Dashboards sit in the same tab bar and side list as your sheets, marked with a d
 
 ### AI switch and privacy
 
-- **⋯ → AI settings → Use AI in these trackers** turns AI on or off for each tracker. When off, AI buttons disappear, requests are blocked, and the same applies to people the tracker is shared with.
+- **Settings → AI → AI settings → Use AI in these trackers** turns AI on or off for each tracker. When off, AI buttons disappear, requests are blocked, and the same applies to people the tracker is shared with.
 - Account, card, mobile, PAN and Aadhaar numbers are replaced with tokens before anything is sent to Google and put back in the answer on your device. Numbers of 9 digits or more are treated as account numbers.
 - This works by pattern. Names, emails, addresses and short numbers are sent as written.
 
@@ -269,12 +269,13 @@ Use **Backup & restore** (tracker switcher) for a `.json` copy; it now includes 
 
 | Where | What is there |
 |---|---|
-| Top bar | Tracker switcher and project settings, **Today**, dashboards, sheets, search (Ctrl + K), AI, save status, and **⋯** (share, import, download, theme, full screen, shortcuts, sign out) |
+| Top bar | Tracker switcher, **Today**, dashboards, sheets, search (Ctrl + K), AI, save status, and **⋯** (share, shared links, import, download, settings, full screen, shortcuts, sign out) |
 | **Today** | Entries that are late, important or due within 7 days, split into With Bank and With Fable, plus a summary of every sheet |
 | Sheet | Who each entry is with (click to filter), entries past their ETA, search, Table / Cards, Filter, Format, Group, Sheet settings, Add entry |
 | Filters | One row under the toolbar shows every active filter (owner, Urgent, column filters) with ✕ to remove each |
 | Urgent | Open entries that are important or past their ETA. The red number on each sheet tab is the same count; closed entries are never counted |
 | Groups | Click a group heading to fold it. Closed starts folded. Searching or filtering shows every match |
+| **Settings** | ⋯ → Settings, the tracker menu, or the side menu. Sections: Tracker (people & owners, status workflow, holidays, name), Sharing, Data (import, download, backup), AI and Appearance |
 | Side menu | Hidden by default. Press **[** or the menu button to show it |
 
 **Who an entry is with** is worked out in this order:
