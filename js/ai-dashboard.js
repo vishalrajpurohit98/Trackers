@@ -40,7 +40,7 @@
         p.filled = n ? Math.round(rows.filter((r, i) => vals[i][0] !== "(Empty)").length / n * 100) : 0;
         const cnt = new Map(); flat.forEach(v => cnt.set(v, (cnt.get(v) || 0) + 1));
         p.distinct = cnt.size;
-        if (c.type !== "long") p.top = [...cnt.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([v, k]) => [String(v).slice(0, 40), k]);
+        if (c.type !== "long") p.top = [...cnt.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([v, k]) => [String(v).length > 40 ? String(v).slice(0, 40).replace(/\d[\d -]*$/, "") : String(v), k]);
         if (c.type === "number" || c.type === "calc") { const ns = rows.map(r => Dash.num(sh, c, r)).filter(x => x != null); if (ns.length) p.num = {min: Math.min(...ns), max: Math.max(...ns), avg: +(ns.reduce((a, b) => a + b, 0) / ns.length).toFixed(1), count: ns.length}; }
         if (c.type === "date") { const ds = rows.map(r => (r.cells || {})[c.id]).filter(Boolean).sort(); if (ds.length) p.dates = {from: ds[0], to: ds[ds.length - 1], count: ds.length}; }
         // role
@@ -144,7 +144,7 @@ Each suggestion: {"type": one of ${TYPES_OK.join("|")}, "title": short, "why": o
 Rules: use ONLY ids from the profile. Start with 3-5 KPIs. Prefer pie/donut only for ≤6 groups. Use line only with date columns. Include at least one trend and one comparison when the data allows. Don't group by id-like or long text columns. "open"/"closed" use the status workflow.
 PROFILE:
 ${JSON.stringify(C)}`;
-    const res = await BT.gemini(prompt, {json: true, temp: 0.2, system: "You are a careful BI analyst. Output strictly valid JSON matching the requested shape. Never invent column ids."});
+    const res = await BT.gemini(prompt, {json: true, temp: 0.2, sheets: P.sheets.map(x => x.id), system: "You are a careful BI analyst. Output strictly valid JSON matching the requested shape. Never invent column ids."});
     const sug = dedupe(arr(res.suggestions).map(s0 => validate(s0, P)).filter(Boolean));
     const out = {suggestions: sug, insights: arr(res.insights).map(String).slice(0, 6), source: "ai", model: BT.AI.model, dropped: arr(res.suggestions).length - sug.length};
     if (sug.length) cachePut(key, out);

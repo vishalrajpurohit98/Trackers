@@ -206,24 +206,76 @@ function normalizeKind(kind, map) {
 const shareIdx = () => FB.ref(`users/${ME.uid}/shareIndex`);
 function startShares() {
   let first = true;
-  shareIdx().on("value", snap => { SHARES = snap.val() || {}; if (first) { first = false; Object.keys(SHARES).forEach(id => pushShare(id).catch(() => {})); } });
+  shareIdx().on("value", snap => { SHARES = snap.val() || {}; if (first) { first = false; Object.keys(SHARES).forEach(id => { if (!linkExpired(SHARES[id])) pushShare(id).catch(() => {}); }); sweepLinks(); setInterval(sweepLinks, 60000); } });
 }
-function sharesWith(sid) { return Object.entries(SHARES).filter(([, m]) => m.sheets && m.sheets[sid]).map(([id]) => id); }
+/* End dates for view-only links. The database rules refuse an expired link; the owner's app also deletes its copy of the data. */
+const DAY_MS = 864e5;
+const linkExpired = m => !!(m && m.expiresAt && m.expiresAt <= Date.now());
+const isoOf = ms => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const linkEnds = m => !m.expiresAt ? "No end date" : linkExpired(m) ? `Ended ${fmtDate(isoOf(m.expiresAt))}` : (n => `Ends ${fmtDate(isoOf(m.expiresAt))}, ${n <= 1 ? "less than a day" : `${n} days`} left`)(Math.ceil((m.expiresAt - Date.now()) / DAY_MS));
+const permErr = e => e?.code === "PERMISSION_DENIED" || /permission/i.test(e?.message || "");
+async function removeShareCopy(id) { try { await FB.ref(`shares/${id}`).remove(); } catch (e) { if (!permErr(e)) throw e; } } // the owner may always delete a copy that exists, so "denied" means it is already gone
+async function sweepLinks() {
+  for (const [id, m] of Object.entries(SHARES)) if (linkExpired(m) && !m.ended) { try { await removeShareCopy(id); m.ended = true; await shareIdx().child(`${id}/ended`).set(true); } catch (e) {} }
+}
+async function turnOffLink(id) {
+  try { await removeShareCopy(id); await shareIdx().child(id).remove(); delete SHARES[id]; toast("Link turned off"); return true; }
+  catch (e) { toast("Couldn't turn the link off. It may still work. Check your connection and try again."); return false; }
+}
+async function setLinkEnd(id, expiresAt) { const m = {...SHARES[id], expiresAt: expiresAt || null}; delete m.ended; await shareIdx().child(id).set(m); SHARES[id] = m; await pushShare(id); }
+const endPick = (id, m) => { const keep = m?.expiresAt && !linkExpired(m); return `<div class="field" id="${id}_f"><label for="${id}">Link works for</label><select class="inp" id="${id}">${keep ? `<option value="keep" selected>Keep current: ${esc(linkEnds(m))}</option>` : ""}<option value="7"${!keep && (!m || linkExpired(m)) ? " selected" : ""}>7 days from now</option><option value="30">30 days from now</option><option value="0"${m && !m.expiresAt ? " selected" : ""}>No end date (until I turn it off)</option></select></div>`; };
+const endVal = (root, id, m) => { const v = root.querySelector("#" + id).value; return v === "keep" ? m.expiresAt : +v ? Date.now() + +v * DAY_MS : null; };
+/* One page with everything that is shared, across all trackers */
+function openLinks() {
+  if (!ME || VIEWONLY || window.BT_COLLAB) return;
+  const when = m => Date.parse(m.createdAt || "") || 0, all = Object.entries(SHARES).sort((a, b) => when(b[1]) - when(a[1]));
+  const live = all.filter(([, m]) => !linkExpired(m)), ended = all.filter(([, m]) => linkExpired(m)), forever = live.filter(([, m]) => !m.expiresAt);
+  const ppl = Object.entries(S.dashboards || {}).filter(([, d]) => Object.keys(shareOf(d)).length).sort((a, b) => when(b[1]) - when(a[1]));
+  const trk = id => trackerList().find(t => t.id === (id || "bcp"))?.name || "Deleted tracker", names = ids => ids.filter(x => S.sheets[x]).map(x => S.sheets[x].name).join(", ") || "No sheets";
+  const row = (attr, title, who, sheets, meta, url, btns) => `<div class="shrow" ${attr}><div class="shmain"><b>${esc(title)}</b><span class="shwho">${who}</span><span class="hint">${esc(sheets)}</span><span class="hint">${meta}</span>${url ? `<input class="inp mini" readonly aria-label="Link" value="${esc(url)}">` : ""}</div><div class="shacts">${btns}</div></div>`;
+  const off = `<button type="button" class="btn danger" data-a="off">Turn off</button>`, people = m => Object.values(m.emails || {}).map(esc).join(", ") || "No one";
+  const made = m => m.createdAt ? `, created ${esc(fmtDate(isoOf(when(m))))}` : "";
+  openDialog({
+    eyebrow: "All trackers", title: "Shared links", saveLabel: "Close",
+    body: () => `${forever.length ? `<div class="banner linkwarn"><span><b>${plural(forever.length, "view-only link")} ${forever.length === 1 ? "has" : "have"} no end date.</b> ${forever.length === 1 ? "It keeps" : "They keep"} working until you turn ${forever.length === 1 ? "it" : "them"} off.</span><button type="button" class="btn" data-endall>End ${forever.length === 1 ? "it" : "all"} in 7 days</button></div>` : ""}
+      <div class="field"><span class="lbl">View-only links <span class="typ">${live.length} active</span></span><div class="shlist full">${live.map(([id, m]) => row(`data-link="${esc(id)}"`, m.title || "Shared sheets", m.mode === "link" ? "Anyone with the link" : `Only: ${people(m)}`, `${trk(m.trackerId)}: ${names(Object.keys(m.sheets || {}))}`, `<span class="${m.expiresAt ? "" : "late"}">${esc(linkEnds(m))}</span>${made(m)}`, shareURL(id), `<button type="button" class="btn" data-a="copy">Copy link</button><button type="button" class="btn ghost" data-a="edit">Edit</button>${off}`)).join("") || `<p class="hint">No view-only links are active.</p>`}</div></div>
+      <div class="field"><span class="lbl">Shared with named people <span class="typ">${ppl.length} active, sign-in needed</span></span><div class="shlist full">${ppl.map(([id, d]) => { const ms = Object.values(shareOf(d)); return row(`data-live="${esc(id)}"`, d.name || "Shared sheets", ms.map(m => `${esc(m.email)} (${m.role === "edit" ? "can edit" : "can view"})`).join(", "), d.type === "sheetshare" ? `${trk(d.trackerId)}: ${names(arrv(d.sheets))}` : `${trk(d.trackerId)}: dashboard`, "No end date. Remove people with Edit", dashLink(ME.uid, id), `<button type="button" class="btn" data-a="copy">Copy link</button><button type="button" class="btn ghost" data-a="edit">Edit</button>${off}`); }).join("") || `<p class="hint">Nothing is shared with named people.</p>`}</div></div>
+      ${ended.length ? `<div class="field"><span class="lbl">Ended <span class="typ">these links no longer open</span></span><div class="shlist full">${ended.map(([id, m]) => row(`data-link="${esc(id)}"`, m.title || "Shared sheets", m.mode === "link" ? "Anyone with the link" : `Only: ${people(m)}`, `${trk(m.trackerId)}: ${names(Object.keys(m.sheets || {}))}`, esc(linkEnds(m)), "", `<button type="button" class="btn" data-a="renew">Renew for 7 days</button><button type="button" class="btn ghost" data-a="off">Remove from list</button>`)).join("")}</div></div>` : ""}`,
+    mount: root => {
+      const again = () => { closeDialog(true); openLinks(); }, fail = e => toast("Couldn't change the link: " + (permErr(e) ? "publish the database rules from the README" : e.message));
+      const ea = root.querySelector("[data-endall]"); if (ea) ea.onclick = async () => { ea.disabled = true; try { for (const [id] of forever) await setLinkEnd(id, Date.now() + 7 * DAY_MS); toast(`${plural(forever.length, "link")} will end in 7 days`); } catch (e) { fail(e); } again(); };
+      root.querySelectorAll("[data-a]").forEach(b => b.onclick = async () => {
+        const L = b.closest("[data-link]")?.dataset.link, V = b.closest("[data-live]")?.dataset.live, a = b.dataset.a;
+        if (a === "copy") return copyText(L ? shareURL(L) : dashLink(ME.uid, V));
+        if (a === "edit") { closeDialog(true); if (L) openShares(L); else if (S.dashboards[V].type === "sheetshare") openSheetAccess(V); else openDashShare({id: V, ...S.dashboards[V]}); return; }
+        if (a === "renew") { b.disabled = true; try { await setLinkEnd(L, Date.now() + 7 * DAY_MS); toast("Link works again for 7 days"); } catch (e) { fail(e); } return again(); }
+        if (!b.dataset.armed) { b.dataset.armed = 1; b.classList.add("armed"); b.textContent = "Click again to confirm"; return; }
+        b.disabled = true;
+        if (L) { if (await turnOffLink(L)) again(); else { b.disabled = false; } return; }
+        try { const d = S.dashboards[V], eks = Object.keys(shareOf(d)); if (d.type === "sheetshare") await store.del("dashboards", V); else await store.put("dashboards", V, {...d, share: null, updatedAt: new Date().toISOString()}); await Promise.all(eks.map(ek => FB.ref(`inbox/${ek}/${ME.uid}~${V}`).remove().catch(() => {}))); lastAcl = ""; await syncAcl(); toast("Sharing stopped"); } catch (e) { fail(e); }
+        again();
+      });
+    },
+    onSave: () => {}
+  });
+  document.querySelector("#dlg .mbox").classList.add("wide");
+}
+function sharesWith(sid) { return Object.entries(SHARES).filter(([, m]) => m.sheets && m.sheets[sid] && !linkExpired(m)).map(([id]) => id); }
 function mirrorShare(kind, id, c, was) {
   if (!ME || VIEWONLY || !Object.keys(SHARES).length) return;
   const w = (sh, path, v) => (v == null ? FB.ref(`shares/${sh}/${path}`).remove() : FB.ref(`shares/${sh}/${path}`).set(v)).catch(() => {});
   if (kind === "rows") { const sid = (c || was || {}).sheetId; sharesWith(sid).forEach(sh => w(sh, `rows/${id}`, c)); if (c && was && was.sheetId && was.sheetId !== c.sheetId) sharesWith(was.sheetId).forEach(sh => w(sh, `rows/${id}`, null)); }
   else if (kind === "sheets") sharesWith(id).forEach(sh => w(sh, `sheets/${id}`, c));
-  else if (kind === "trackers") Object.entries(SHARES).filter(([, m]) => m.trackerId === id).forEach(([sh]) => c && w(sh, "tracker", c));
+  else if (kind === "trackers") Object.entries(SHARES).filter(([, m]) => m.trackerId === id && !linkExpired(m)).forEach(([sh]) => c && w(sh, "tracker", c));
 }
 async function pushShare(id) {
-  const m = SHARES[id]; if (!m) return;
+  const m = SHARES[id]; if (!m || linkExpired(m)) return;
   const sheets = {}, rows = {}, tid0 = m.trackerId;
   Object.keys(m.sheets || {}).forEach(sid => { if (S.sheets[sid]) sheets[sid] = JSON.parse(JSON.stringify(S.sheets[sid])); });
   Object.entries(S.rows).forEach(([rid, r]) => { if (sheets[r.sheetId]) rows[rid] = JSON.parse(JSON.stringify(r)); });
   const t = S.trackers[tid0] || trackerList().find(x => x.id === tid0) || {name: "Tracker"};
   const emails = {}; Object.values(m.emails || {}).forEach(e => { emails[emailKey(e)] = true; });
-  await FB.ref(`shares/${id}`).set({owner: ME.uid, ownerEmail: ME.email || "", title: m.title || "", mode: m.mode, emails, trackerId: tid0, tracker: JSON.parse(JSON.stringify({...t, id: undefined})), sheets, rows, updatedAt: new Date().toISOString()});
+  await FB.ref(`shares/${id}`).set({owner: ME.uid, ownerEmail: ME.email || "", title: m.title || "", mode: m.mode, ...(m.expiresAt ? {expiresAt: m.expiresAt} : {}), emails, trackerId: tid0, tracker: JSON.parse(JSON.stringify({...t, id: undefined})), sheets, rows, updatedAt: new Date().toISOString()});
 }
 function newShareId() { const a = new Uint8Array(15); crypto.getRandomValues(a); return Array.from(a, b => "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b % 57]).join(""); }
 function copyText(t) { (navigator.clipboard?.writeText(t) || Promise.reject()).then(() => toast("Link copied"), () => { prompt("Copy this link:", t); }); }
@@ -244,13 +296,14 @@ function openShares(editId) {
         <button type="button" class="choice" data-v="emails" aria-pressed="${mode === "emails"}"><b>Only people I add</b><span>They sign in with that email</span></button>
         <button type="button" class="choice" data-v="link" aria-pressed="${mode === "link"}"><b>Anyone with the link</b><span>No sign-in. Anyone it's forwarded to can view</span></button></div></div>
       <div class="field" id="sh_emf" ${mode === "link" ? "hidden" : ""}><label for="sh_em">Email addresses <span class="typ">comma or new line</span></label><textarea class="inp" id="sh_em" rows="3" placeholder="manager@bank.com, colleague@fable.com">${esc(ed ? Object.values(ed.emails || {}).join(", ") : "")}</textarea><span class="hint">They sign in with Google, or with email and password. If they use a password, they confirm their email once.</span></div>
+      ${endPick("sh_end", ed)}
       <p class="hint" style="margin:0">Viewers can't change anything. They see your edits to these sheets live, until you stop sharing. Notes, status colours and aging come along; your other sheets stay private.</p>`,
     mount: root => {
       const g = root.querySelector("#sh_mode"); g.dataset.s = mode; pressGroup(g, ".choice", "s"); g.addEventListener("pick", () => { mode = g.dataset.s; root.querySelector("#sh_emf").hidden = mode === "link"; });
       root.querySelectorAll(".shrow").forEach(r => { const id = r.dataset.sh;
         r.querySelector("[data-shcopy]").onclick = () => copyText(shareURL(id));
         r.querySelector("[data-shedit]").onclick = () => { closeDialog(true); openShares(id); };
-        const st = r.querySelector("[data-shstop]"); st.onclick = async () => { if (!st.dataset.armed) { st.dataset.armed = "1"; st.textContent = "Click again to stop"; return; } await FB.ref(`shares/${id}`).remove().catch(() => {}); await shareIdx().child(id).remove(); delete SHARES[id]; toast("Link turned off"); closeDialog(true); openShares(); }; });
+        const st = r.querySelector("[data-shstop]"); st.onclick = async () => { if (!st.dataset.armed) { st.dataset.armed = "1"; st.textContent = "Click again to stop"; return; } if (await turnOffLink(id)) { closeDialog(true); openLinks(); } }; });
     },
     onSave: async root => {
       const sheets = {}; root.querySelectorAll("[data-shs]:checked").forEach(i => sheets[i.dataset.shs] = true);
@@ -259,11 +312,11 @@ function openShares(editId) {
         const bad = list2.filter(x => !/^[^@\s#$\[\]\/]+@[^@\s#$\[\]\/]+\.[^@\s#$\[\]\/]+$/.test(x)); if (bad.length) { toast("Check these emails: " + bad.join(", ")); return false; }
         if (!list2.length) { toast("Add at least one email, or choose Anyone with the link"); return false; } list2.forEach(e => emails[emailKey(e)] = e); }
       const id = editId || newShareId();
-      const meta = {title: root.querySelector("#sh_title").value.trim() || "Shared sheets", sheets, mode, emails, trackerId: pickT, createdAt: ed?.createdAt || new Date().toISOString()};
+      const meta = {title: root.querySelector("#sh_title").value.trim() || "Shared sheets", sheets, mode, emails, trackerId: pickT, createdAt: ed?.createdAt || new Date().toISOString(), expiresAt: endVal(root, "sh_end", ed)};
       try { await shareIdx().child(id).set(meta); SHARES[id] = meta; await pushShare(id); }
       catch (e) { toast(e.code === "PERMISSION_DENIED" || /permission/i.test(e.message || "") ? "Sharing is blocked by the database rules. Publish the rules from README step 1.3." : "Couldn't share: " + e.message); return false; }
       copyText(shareURL(id));
-      closeDialog(true); openShares(); return false;
+      closeDialog(true); openLinks(); return false;
     }
   });
 }
@@ -272,7 +325,8 @@ function startViewer(auth) {
   VIEWONLY = true; document.body.classList.add("viewonly");
   store = {mode: "view", async put() { toast("View only. You can't change a shared sheet."); }, async del() { toast("View only. You can't change a shared sheet."); }};
   const bar = document.createElement("div"); bar.className = "viewbar"; bar.id = "viewBar"; bar.innerHTML = `${SHARE_ICON}<span>View only</span>`; document.body.append(bar);
-  let ref = null, gotData = false;
+  let ref = null, gotData = false, endT = null;
+  const ended = ms => { clearInterval(endT); S.trackers = {}; S.sheets = {}; S.rows = {}; S.dashboards = {}; S.sheetId = null; if (drawerOpen()) closeDrawer(true); $("#dlg").hidden = true; $("#modal").hidden = true; $(".main").innerHTML = ""; $("#gate").hidden = false; show(`<h1>This link has ended</h1><p>It stopped working on ${esc(fmtDate(isoOf(ms)))}. Ask the person who sent it for a new link.</p>`); };
   const show = (html) => gate(`<div class="brand-mark" style="width:44px;height:44px">BT</div>${html}`);
   const sub = () => {
     if (ref) ref.off();
@@ -280,14 +334,19 @@ function startViewer(auth) {
     ref.on("value", snap => {
       const d = snap.val();
       if (!d) { show(`<h1>This link isn't active</h1><p>The owner stopped sharing these sheets, or the link is incomplete. Ask them for a new link.</p>`); return; }
+      clearInterval(endT);
+      if (linkExpired(d)) { ref.off(); ended(d.expiresAt); return; }
+      if (d.expiresAt) endT = setInterval(() => { if (linkExpired(d)) { ref.off(); ended(d.expiresAt); } }, 15000);
       const T = d.trackerId || "shared", sheets = normalizeKind("sheets", d.sheets || {}), rows = normalizeKind("rows", d.rows || {});
       Object.values(sheets).forEach(x => x.trackerId = T);
       S.trackers = normalizeKind("trackers", {[T]: {...(d.tracker || {name: "Shared"}), name: d.title || d.tracker?.name || "Shared sheets"}}); S.sheets = sheets; S.rows = rows; S.trackerId = T;
       if (!S.sheetId || !S.sheets[S.sheetId]) { const f = Object.entries(sheets).sort((a, b) => (a[1].order ?? 0) - (b[1].order ?? 0))[0]; S.sheetId = f ? f[0] : null; S.view = f ? "sheet" : "home"; }
-      bar.innerHTML = `${SHARE_ICON}<span><b>View only</b> · shared by ${esc(d.ownerEmail || "the owner")} · live</span>`;
+      bar.innerHTML = `${SHARE_ICON}<span><b>View only</b> · shared by ${esc(d.ownerEmail || "the owner")} · live${d.expiresAt ? ` · until ${esc(fmtDate(isoOf(d.expiresAt)))}` : ""}</span>`;
       S.ready = true; setSync("ok", "Live · view only"); $("#gate").hidden = true; gotData = true;
       if (!drawerOpen() && !CM && $("#dlg").hidden) render(); else renderNav();
-    }, err => {
+    }, async err => {
+      let ex = null; try { ex = (await FB.ref(`shares/${VIEW_ID}/expiresAt`).once("value")).val(); } catch (e) {}
+      if (ex && ex <= Date.now()) { ended(ex); return; }
       const u = auth.currentUser;
       if (!u || u.isAnonymous) { showSignIn("These sheets are shared with specific people. Sign in with the email they were shared with. If you're sure you're on the list, the owner may have turned this link off."); return; }
       if (u.providerData?.some(p => p.providerId === "password") && !u.emailVerified) {
@@ -421,7 +480,7 @@ document.addEventListener("click", e => {
   if (e.target.closest("[data-act]")?.dataset.act === "dashshare") { const d = S.dashboards[S.dashId]; if (d) openDashShare({id: S.dashId, ...d}); }
 });
 /* ---- collaborator side ---- */
-const OWNER_ONLY = new Set(["newsheet", "newtracker", "edittracker", "delsheet", "dupsheet", "editsheet", "splitsec", "statusset", "workflow", "assignset", "people", "remarkset", "cardset", "holidays", "share", "import", "importx", "addcol", "addaging", "addcolq", "noteedit", "noteclear", "notesave", "newdash", "dashshare", "backup", "xlupdate"]);
+const OWNER_ONLY = new Set(["newsheet", "newtracker", "edittracker", "delsheet", "dupsheet", "editsheet", "splitsec", "statusset", "workflow", "assignset", "people", "remarkset", "cardset", "holidays", "share", "import", "importx", "addcol", "addaging", "addcolq", "noteedit", "noteclear", "notesave", "newdash", "dashshare", "backup", "xlupdate", "links", "aiset"]);
 function collabGuards() {
   document.body.classList.add("collab");
   document.addEventListener("click", e => {
@@ -523,31 +582,21 @@ function openSheetAccess(editId) {
   const before = new Set(people.map(p => p.ek));
   const live = ed ? [] : Object.entries(S.dashboards || {}).filter(([, d]) => d.type === "sheetshare").map(([id, d]) => ({id, ...d}));
   const links = ed ? [] : Object.entries(SHARES);
-  const who = d => { const ms = Object.values(shareOf(d)), e = ms.filter(m => m.role === "edit").length; return `${ms.length} ${ms.length === 1 ? "person" : "people"} · ${e} can edit, ${ms.length - e} can view`; };
   let addPending = null;
   openDialog({
     eyebrow: ed ? "Edit access" : "Share", title: ed ? (ed.name || "Shared sheets") : "Share sheets", saveLabel: ed ? "Save changes" : "Share",
-    body: () => `${live.length || links.length ? `<div class="field"><span class="lbl">Currently shared</span><div class="shlist">
-        ${live.map(d => `<div class="shrow" data-live="${esc(d.id)}"><div class="shmain"><b>${esc(d.name || "Shared sheets")}</b><span class="hint">${arrv(d.sheets).filter(x => S.sheets[x]).length} sheets · ${who(d)} · live, same data</span><input class="inp mini" readonly value="${esc(dashLink(ME.uid, d.id))}"></div><div class="shacts"><button type="button" class="btn" data-a="copy">Copy link</button><button type="button" class="btn ghost" data-a="edit">Edit</button><button type="button" class="btn ghost" data-a="stop" style="color:var(--bad)">Stop sharing</button></div></div>`).join("")}
-        ${links.map(([id, m]) => `<div class="shrow" data-link="${esc(id)}"><div class="shmain"><b>${esc(m.title || "Shared sheets")}</b><span class="hint">${Object.keys(m.sheets || {}).filter(x => S.sheets[x]).length} sheets · ${m.mode === "link" ? "anyone with the link" : `${Object.keys(m.emails || {}).length} people`} · view-only copy</span><input class="inp mini" readonly value="${esc(shareURL(id))}"></div><div class="shacts"><button type="button" class="btn" data-a="copy">Copy link</button><button type="button" class="btn ghost" data-a="edit">Edit</button><button type="button" class="btn ghost" data-a="stop" style="color:var(--bad)">Stop sharing</button></div></div>`).join("")}
-      </div></div><div class="or-line">Share more</div>` : ""}
+    body: () => `${live.length || links.length ? `<div class="ownhint"><span>${plural(live.length + links.length, "link")} shared so far.</span><button type="button" class="btn" id="ss_all">See all shared links</button></div>` : ""}
       <div class="field"><label for="ss_name">Name <span class="typ">shown to the people you share with</span></label><input class="inp" id="ss_name" value="${esc(ed ? ed.name : (pre.size === 1 ? S.sheets[[...pre][0]]?.name : `${ct.name} sheets`) || "")}"></div>
       <div class="field"><span class="lbl">Sheets</span><div class="shsheets">${shs.map(s0 => `<label class="ck"><input type="checkbox" data-ss="${esc(s0.id)}" ${pre.has(s0.id) ? "checked" : ""}> ${esc(s0.name)} <span class="n">${rowsOf(s0.id).length}</span></label>`).join("")}</div></div>
       ${ed ? "" : `<div class="field"><span class="lbl">Who can access</span><div class="choices" id="ss_mode"><button type="button" class="choice" data-v="people" aria-pressed="true"><b>People I add</b><span>Choose view or edit for each person · live, same data</span></button><button type="button" class="choice" data-v="link" aria-pressed="false"><b>Anyone with the link</b><span>View only, no sign-in · a read-only copy</span></button></div></div>`}
+      ${ed ? "" : endPick("ss_end", null).replace('id="ss_end_f"', 'id="ss_end_f" hidden')}
       <div class="field" id="ss_pf"><span class="lbl">People</span><div id="ss_list" class="dslist"></div>
         <div class="row2" style="flex:none"><input class="inp" id="ss_em" placeholder="manager@bank.com, colleague@fable.com" style="flex:1"><select class="inp" id="ss_role" style="flex:none;width:auto"><option value="view">Can view</option><option value="edit">Can edit data</option></select><button class="btn" type="button" id="ss_add" style="flex:none">Add</button></div>
         <span class="hint"><b>Can edit data</b> lets them add, change and delete entries in the ticked sheets. Their changes go straight into your sheets, so everyone sees the same data. They can't change columns, delete sheets or see your other sheets. They sign in with that email.</span></div>`,
     mount: root => {
       addPending = peopleEditor(root, people, "#ss_list", "#ss_em", "#ss_role", "#ss_add");
-      const g = root.querySelector("#ss_mode"); if (g) { g.dataset.s = mode; pressGroup(g, ".choice", "s"); g.addEventListener("pick", () => { mode = g.dataset.s; root.querySelector("#ss_pf").hidden = mode !== "people"; }); }
-      root.querySelectorAll("[data-live] [data-a]").forEach(b => { const id = b.closest("[data-live]").dataset.live; b.onclick = async () => {
-        if (b.dataset.a === "copy") copyText(dashLink(ME.uid, id));
-        if (b.dataset.a === "edit") { closeDialog(true); openSheetAccess(id); }
-        if (b.dataset.a === "stop") { if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = "Click again to stop"; return; } await store.del("dashboards", id); lastAcl = ""; await syncAcl().catch(() => {}); toast("Sharing stopped"); closeDialog(true); openSheetAccess(); } }; });
-      root.querySelectorAll("[data-link] [data-a]").forEach(b => { const id = b.closest("[data-link]").dataset.link; b.onclick = async () => {
-        if (b.dataset.a === "copy") copyText(shareURL(id));
-        if (b.dataset.a === "edit") { closeDialog(true); openShares(id); }
-        if (b.dataset.a === "stop") { if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = "Click again to stop"; return; } await FB.ref(`shares/${id}`).remove().catch(() => {}); await shareIdx().child(id).remove(); delete SHARES[id]; toast("Link turned off"); closeDialog(true); openSheetAccess(); } }; });
+      const g = root.querySelector("#ss_mode"); if (g) { g.dataset.s = mode; pressGroup(g, ".choice", "s"); g.addEventListener("pick", () => { mode = g.dataset.s; root.querySelector("#ss_pf").hidden = mode !== "people"; root.querySelector("#ss_end_f").hidden = mode !== "link"; }); }
+      const sa = root.querySelector("#ss_all"); if (sa) sa.onclick = () => { closeDialog(true); openLinks(); };
     },
     onSave: async root => {
       if (root.querySelector("#ss_em").value.trim()) addPending && addPending();
@@ -557,7 +606,7 @@ function openSheetAccess(editId) {
       try {
         if (mode === "link") {
           const id = newShareId(), sh = {}; sheets.forEach(x => sh[x] = true);
-          const meta = {title, sheets: sh, mode: "link", emails: {}, trackerId: tId, createdAt: now};
+          const meta = {title, sheets: sh, mode: "link", emails: {}, trackerId: tId, createdAt: now, expiresAt: endVal(root, "ss_end", null)};
           await shareIdx().child(id).set(meta); SHARES[id] = meta; await pushShare(id); copyText(shareURL(id));
         } else {
           if (!people.length) { toast("Add at least one person"); return false; }
@@ -569,7 +618,7 @@ function openSheetAccess(editId) {
           toast(`Shared with ${people.length} ${people.length === 1 ? "person" : "people"} · link copied`);
         }
       } catch (e) { toast("Couldn't share: " + (e.code === "PERMISSION_DENIED" ? "publish the database rules from the README" : e.message)); return false; }
-      closeDialog(true); openSheetAccess(); return false;
+      closeDialog(true); openLinks(); return false;
     }
   });
 }
@@ -694,12 +743,14 @@ function topbar(crumb, extra = "") {
   return `<div class="topbar"><button class="btn ghost sidetog" type="button" data-act="toggleside" aria-pressed="${!S.noside}" title="Side menu (press [ )" aria-label="Side menu">${ICON.side}</button>${trkMenuHTML()}
     ${tabsHTML()}<div class="menu tabsmore" hidden><button class="btn ghost" type="button" data-act="tabsmenu" aria-haspopup="true" title="All sheets and dashboards">All${ICON.down}</button><div class="menu-pop" id="tabsMenu" hidden></div></div>
     <button class="cmdk-btn" type="button" data-act="cmdk" title="Search everything (Ctrl+K)" aria-label="Search everything">${ICON.search}<span class="cl">Search</span><span class="kbd">Ctrl K</span></button>
-    ${AI_ON ? `<button class="btn ghost aibtn" type="button" data-act="ai" title="AI assistant" aria-label="AI assistant">${ICON.spark}<span class="bl">AI</span></button>` : ""}
+    ${aiOK() ? `<button class="btn ghost aibtn" type="button" data-act="ai" title="AI assistant" aria-label="AI assistant">${ICON.spark}<span class="bl">AI</span></button>` : ""}
     <span class="tsync" data-s="${esc(st)}" title="${esc($("#syncTxt").textContent)}"><i></i><span>${st === "ok" ? "Saved" : st === "saving" ? "Saving…" : st === "offline" ? "Offline" : "Connecting…"}</span></span>
     <div class="menu"><button class="btn ghost" type="button" data-act="moremenu" aria-haspopup="true" aria-label="More" title="Share, import, download, theme">${ICON.dots}</button><div class="menu-pop" id="moreMenu" hidden>
       <button type="button" data-act="share">${SHARE_ICON} Share sheets…</button>
+      ${VIEWONLY || window.BT_COLLAB || !ME ? "" : `<button type="button" data-act="links">${SHARE_ICON} Shared links<span class="n">${Object.values(SHARES).filter(m => !linkExpired(m)).length + Object.values(S.dashboards || {}).filter(d => Object.keys(shareOf(d)).length).length || ""}</span></button>`}
       <button type="button" data-act="import">${ICON.ul} Import Excel…</button>
       <button type="button" data-act="export">${ICON.dl} Download…</button><hr>
+      ${AI_ON && !VIEWONLY && !window.BT_COLLAB ? `<button type="button" data-act="aiset">${ICON.spark} AI settings</button>` : ""}
       <button type="button" data-act="theme">${ICON.palette} Theme &amp; appearance</button>
       <button type="button" data-act="fullscreen">${S.full ? ICON.shrink : ICON.expand} ${S.full ? "Exit full screen" : "Full screen"}<span class="kbd">F</span></button>
       <button type="button" data-act="keys">${ICON.format} Keyboard shortcuts<span class="kbd">?</span></button>
@@ -998,7 +1049,7 @@ function openFilter(idx, presetCol) {
   openDialog({
     eyebrow: sh.name, title: idx != null ? "Edit filter" : "Add a filter", saveLabel: "Apply filter",
     onDelete: idx != null ? () => { list.splice(idx, 1); S.filters[sh.id] = list; saveFilters(); render(); } : null, deleteLabel: "Remove filter", confirmLabel: "Click again to remove",
-    body: () => `${AI_ON && idx == null ? `<div class="field aif"><label for="f_ai">${ICON.spark} Describe what you want to see</label><div class="row2" style="flex:none"><input class="inp" id="f_ai" placeholder="e.g. SSL renewals expiring in the next 3 months" style="flex:1"><button class="btn primary" type="button" id="f_aigo" style="flex:none">Apply</button></div><span class="hint" id="f_aimsg">AI turns your words into filters. Or set one filter by hand below.</span></div>` : ""}<div class="field"><label for="f_col">Column</label><select class="inp" id="f_col">${cols.map(c => `<option value="${esc(c.id)}" ${c.id === cur.col ? "selected" : ""}>${esc(c.label)} · ${TYPES[c.type]}</option>`).join("")}</select></div><div id="f_val">${valueUI()}</div>`,
+    body: () => `${aiOK() && idx == null ? `<div class="field aif"><label for="f_ai">${ICON.spark} Describe what you want to see</label><div class="row2" style="flex:none"><input class="inp" id="f_ai" placeholder="e.g. SSL renewals expiring in the next 3 months" style="flex:1"><button class="btn primary" type="button" id="f_aigo" style="flex:none">Apply</button></div><span class="hint" id="f_aimsg">AI turns your words into filters. Or set one filter by hand below.</span></div>` : ""}<div class="field"><label for="f_col">Column</label><select class="inp" id="f_col">${cols.map(c => `<option value="${esc(c.id)}" ${c.id === cur.col ? "selected" : ""}>${esc(c.label)} · ${TYPES[c.type]}</option>`).join("")}</select></div><div id="f_val">${valueUI()}</div>`,
     mount: root => {
       const redraw = () => { root.querySelector("#f_val").innerHTML = valueUI(); };
       const aiGo = async () => { const q = root.querySelector("#f_ai").value.trim(); if (!q) return; const msg = root.querySelector("#f_aimsg"); msg.textContent = "Thinking…";
@@ -1074,7 +1125,7 @@ function renderSheet(main) {
       return `<button class="card ${st.imp ? "imp" : ""} ${st.breach ? "breach" : ""}" style="--cat:var(--${(cat?.tone || (sv ? tone(sv) : "line")) === "line" ? "line" : (cat?.tone || tone(sv))})" type="button" data-open="${esc(r.id)}"><h3>${esc(c[tc?.id] || "Untitled entry")}</h3>${stage}${pills ? `<div class="meta">${pills}</div>` : ""}${fields.length ? `<dl>${fields.map(x => `<div><dt>${esc(x.label)}</dt><dd>${x.type === "date" ? esc(fmtDate(c[x.id])) : `<div class="clamp">${esc(c[x.id])}</div>`}</dd></div>`).join("")}</dl>` : ""}<div class="cfoot">${ac && c[ac.id] ? avatarsHTML(c[ac.id]) : ""}${calcs}<span class="when">${esc(ago(r.updatedAt))}</span></div></button>`;
     }).join("")}</div>`;
   else body = `<div class="tablewrap" data-grid="${F.grid}" data-stripe="${F.stripe ? 1 : 0}" data-head="${F.head}" data-wrap="${F.lines}" data-freeze="${F.freeze ? 1 : 0}" data-valign="${F.valign}" data-hcase="${F.hcase}" data-pad="${F.pad}" data-pill="${F.pill}" data-boldfirst="${F.boldFirst ? 1 : 0}" data-hover="${F.hover ? 1 : 0}" data-border="${F.border}" style="--tfs:${({s: 13, m: 14, l: 16})[F.size] || 14}px;--rowh:${F.rowh}px;--lines:${F.lines === "all" ? 999 : F.lines}"><table><thead><tr><th class="c-flag" title="Select · flag · open"><span class="rowacts"><input type="checkbox" class="rowck" id="ckAll" aria-label="Select all shown rows" ${shown.length && shown.every(r => S.sel.has(r.id)) ? "checked" : ""}>${ICON.flag}</span></th>${vcols.map(c => { const s = S.sort && S.sort.sheet === sh.id && S.sort.col === c.id ? (S.sort.dir > 0 ? " ↑" : " ↓") : ""; const hasF = flist.some(f => f.col === c.id); return `<th draggable="true" data-dragcol="${esc(c.id)}"${wst(c, true)}><button type="button" class="colh" data-colmenu="${esc(c.id)}" title="${esc([c.type === "calc" ? calcDesc(sh, c) : "", c.id === sh.titleCol ? "Card heading" : "", c.id === sh.statusCol ? "Status workflow column" : "", c.id === sh.assigneeCol ? "Assignee column" : "", c.id === sh.remarkCol ? "Remark column" : "", hasF ? "Filtered" : "", "Click to rename, sort, filter or move"].filter(Boolean).join(". "))}">${esc(c.label)}${c.type === "calc" ? ' <span class="fx">auto</span>' : ""}${c.id === sh.ownerCol && sh.assigneeCol ? ' <span class="fx" title="Filled from assignee">auto</span>' : ""}${hasF ? ` <span class="hasf" aria-label="Filtered">${ICON.filter}</span>` : ""}${s}<span class="chev">▾</span></button><span class="rsz" data-rsz="${esc(c.id)}" title="Drag to resize · double-click to reset"></span></th>`; }).join("")}<th class="addcol"><button type="button" data-act="addcolq" title="Add a column">${ICON.plus} Column</button></th></tr></thead>
-      <tbody>${groups.map(([gk, grows]) => (gk ? `<tr class="grp"><td colspan="${vcols.length + 2}"><button type="button" data-act="fold" data-v="${gk}" aria-expanded="${!folded(gk)}">${ICON.down}<i class="s-${gk}"></i>${esc(SIDES[gk].label)} <span>${grows.length}</span></button></td></tr>` : "") + (folded(gk) ? [] : grows).map(r => { const st = states.get(r.id); const u = isUrgent(sh, r, st); return `<tr tabindex="0" class="${st.imp && u ? "imp" : ""} ${st.breach && u ? "breach" : ""} ${S.sel.has(r.id) ? "sel" : ""}" data-row="${esc(r.id)}" id="row-${esc(r.id)}"><td class="c-flag"><span class="rowacts"><input type="checkbox" class="rowck" data-selrow="${esc(r.id)}" aria-label="Select row" ${S.sel.has(r.id) ? "checked" : ""}><button type="button" class="flag" data-imp="${esc(r.id)}" aria-pressed="${st.imp}" title="${st.imp ? "Remove important mark" : "Mark as important"}">${ICON.flag}</button><button type="button" class="flag open" data-open="${esc(r.id)}" title="Open full entry">${ICON.expand}</button></span></td>${vcols.map(c => `<td class="c-${c.type} ${ccls(c)} ${c.type === "calc" ? "" : "editable"} ${c.id === sh.remarkCol ? "rmk" : ""}" data-cell="${esc(c.id)}"${c === tc ? " data-title" : ""}${wst(c)} title="${c.type === "calc" ? esc("Calculated: " + calcDesc(sh, c)) : c.id === sh.remarkCol ? "Click to add an update" : "Click to edit"}">${c.id === sh.remarkCol && AI_ON && (r.cells || {})[c.id] ? `<button type="button" class="rmk-ai" data-rmksum title="AI summary">${ICON.spark}</button>` : ""}${cellOut(sh, c, r, st)}</td>`).join("")}<td></td></tr>`; }).join("")).join("")}<tr class="addrow"><td colspan="${vcols.length + 2}"><button type="button" data-act="addrow">${ICON.plus} Add row</button>${vp.hidden.length ? `<button type="button" data-act="fmt" class="hidnote">${vp.hidden.length} hidden column${vp.hidden.length === 1 ? "" : "s"} · show</button>` : ""}</td></tr></tbody></table></div>`;
+      <tbody>${groups.map(([gk, grows]) => (gk ? `<tr class="grp"><td colspan="${vcols.length + 2}"><button type="button" data-act="fold" data-v="${gk}" aria-expanded="${!folded(gk)}">${ICON.down}<i class="s-${gk}"></i>${esc(SIDES[gk].label)} <span>${grows.length}</span></button></td></tr>` : "") + (folded(gk) ? [] : grows).map(r => { const st = states.get(r.id); const u = isUrgent(sh, r, st); return `<tr tabindex="0" class="${st.imp && u ? "imp" : ""} ${st.breach && u ? "breach" : ""} ${S.sel.has(r.id) ? "sel" : ""}" data-row="${esc(r.id)}" id="row-${esc(r.id)}"><td class="c-flag"><span class="rowacts"><input type="checkbox" class="rowck" data-selrow="${esc(r.id)}" aria-label="Select row" ${S.sel.has(r.id) ? "checked" : ""}><button type="button" class="flag" data-imp="${esc(r.id)}" aria-pressed="${st.imp}" title="${st.imp ? "Remove important mark" : "Mark as important"}">${ICON.flag}</button><button type="button" class="flag open" data-open="${esc(r.id)}" title="Open full entry">${ICON.expand}</button></span></td>${vcols.map(c => `<td class="c-${c.type} ${ccls(c)} ${c.type === "calc" ? "" : "editable"} ${c.id === sh.remarkCol ? "rmk" : ""}" data-cell="${esc(c.id)}"${c === tc ? " data-title" : ""}${wst(c)} title="${c.type === "calc" ? esc("Calculated: " + calcDesc(sh, c)) : c.id === sh.remarkCol ? "Click to add an update" : "Click to edit"}">${c.id === sh.remarkCol && aiOK() && (r.cells || {})[c.id] ? `<button type="button" class="rmk-ai" data-rmksum title="AI summary">${ICON.spark}</button>` : ""}${cellOut(sh, c, r, st)}</td>`).join("")}<td></td></tr>`; }).join("")).join("")}<tr class="addrow"><td colspan="${vcols.length + 2}"><button type="button" data-act="addrow">${ICON.plus} Add row</button>${vp.hidden.length ? `<button type="button" data-act="fmt" class="hidnote">${vp.hidden.length} hidden column${vp.hidden.length === 1 ? "" : "s"} · show</button>` : ""}</td></tr></tbody></table></div>`;
 
   const noteHTML = S.noteEdit === sh.id
     ? `<div class="note-edit"><textarea class="inp" id="noteTa" rows="3" placeholder="Add context for this sheet: scope, a reminder, a dependency…">${esc(sh.note || "")}</textarea><div class="acts"><button class="btn primary" type="button" data-act="notesave">Save note</button><button class="btn ghost" type="button" data-act="notecancel">Cancel</button>${sh.note ? `<span class="sp" style="flex:1"></span><button class="btn ghost" type="button" data-act="noteclear" style="color:var(--bad)">Remove note</button>` : ""}</div></div>`
@@ -1517,7 +1568,7 @@ async function aiRewrite(text, mode) {
   return (await gemini(`${ask} Return only the rewritten comment, without a date prefix or quotes.\n\nComment:\n${text}`, {system: "You rewrite short status comments for a project tracker.", temp: 0.5})).trim().replace(/^["“]|["”]$/g, "");
 }
 async function aiSummary(text) {
-  return (await gemini(`Summarise the CURRENT status of this tracker entry in at most 2 short sentences (max 220 characters). Start from the latest dated update, keep names, dates and who it's pending with.\n\n${String(text).slice(0, 8000)}`, {system: aiSystem()})).trim();
+  return (await gemini(`Summarise the CURRENT status of this tracker entry in at most 2 short sentences (max 220 characters). Start from the latest dated update, keep names, dates and who it's pending with.\n\n${cutText(text, 8000)}`, {system: aiSystem()})).trim();
 }
 function openRemarkSettings(colId) {
   const sid = S.sheetId, sh = S.sheets[sid], cols = (sh.columns || []).filter(c => c.type === "long" || c.type === "text");
@@ -1525,7 +1576,7 @@ function openRemarkSettings(colId) {
   const f = rmkFmt(sh);
   openDialog({
     eyebrow: sh.name, title: "Remark column", saveLabel: "Save",
-    body: () => `<p class="hint" style="margin:0">The remark column gets dated updates, ${AI_ON ? "an AI summary icon in every cell, and AI rephrase / improve for new comments" : "and a quick “Add update” box"}. One remark column per sheet.</p>
+    body: () => `<p class="hint" style="margin:0">The remark column gets dated updates, ${aiOK() ? "an AI summary icon in every cell, and AI rephrase / improve for new comments" : "and a quick “Add update” box"}. One remark column per sheet.</p>
       <div class="field"><label for="rk_col">Remark column</label><select class="inp" id="rk_col"><option value="">None</option>${cols.map(c => `<option value="${esc(c.id)}" ${c.id === col ? "selected" : ""}>${esc(c.label)}</option>`).join("")}</select></div>
       <div class="field"><span class="lbl">Date format for new updates</span><div class="choices" id="rk_date">${Object.entries(RMK_DATES).map(([k, ex]) => `<button type="button" class="choice" data-v="${k}" aria-pressed="${f.date === k}"><b>${ex}</b><span>${k}</span></button>`).join("")}</div></div>
       <div class="row2" style="flex:none;gap:12px">
@@ -1625,9 +1676,9 @@ function openCellPop(td) {
     m.className = "cellpop wide rmkpop";
     m.innerHTML = title + `<div class="rmkadd"><label class="hint" for="rmNew">New update · will be added as <b>${esc(remarkStamp(sh))}</b></label>
         <textarea class="inp" id="rmNew" rows="3" placeholder="Type the new comment…"></textarea>
-        <div class="acts">${AI_ON ? `<button type="button" class="stamp" data-cp="rephrase">${ICON.spark} Rephrase</button><button type="button" class="stamp" data-cp="improve">${ICON.spark} Improve</button><button type="button" class="stamp" data-cp="revert" hidden>↶ Undo AI</button>` : ""}<span class="sp"></span><button type="button" class="btn ghost" data-cp="cancel">Cancel</button><button type="button" class="btn primary" data-cp="rmadd">Add update</button></div></div>
+        <div class="acts">${aiOK() ? `<button type="button" class="stamp" data-cp="rephrase">${ICON.spark} Rephrase</button><button type="button" class="stamp" data-cp="improve">${ICON.spark} Improve</button><button type="button" class="stamp" data-cp="revert" hidden>↶ Undo AI</button>` : ""}<span class="sp"></span><button type="button" class="btn ghost" data-cp="cancel">Cancel</button><button type="button" class="btn primary" data-cp="rmadd">Add update</button></div></div>
       <div id="rmOut"></div>
-      <div class="acts" style="border-top:1px solid var(--line);padding-top:8px">${AI_ON && v ? `<button type="button" class="stamp" data-cp="rmsum">${ICON.spark} Summarise remarks</button>` : ""}${v ? `<button type="button" class="stamp" data-cp="rmfull">Edit full text</button>` : ""}</div>
+      <div class="acts" style="border-top:1px solid var(--line);padding-top:8px">${aiOK() && v ? `<button type="button" class="stamp" data-cp="rmsum">${ICON.spark} Summarise remarks</button>` : ""}${v ? `<button type="button" class="stamp" data-cp="rmfull">Edit full text</button>` : ""}</div>
       <div id="rmFull" hidden><textarea class="inp" id="cpIn">${esc(v)}</textarea><div class="acts"><span class="sp"></span><button type="button" class="btn primary" data-cp="save">Save full text</button></div></div>`;
   } else if (c.type === "long") {
     m.innerHTML = title + `<textarea class="inp" id="cpIn" placeholder="Write the update…">${esc(v)}</textarea>` + acts(`<span class="hint">Ctrl + Enter to save</span>`);
@@ -1807,8 +1858,8 @@ function openDrawer(sheetId, rowId, preset) {
     if (sh.assigneeCol === c.id) { const {people} = peopleOf(tid(sh)); ctl = `<input class="inp" id="${id}" data-col="${esc(c.id)}" value="${esc(v)}" list="dl_people" placeholder="Names, separated by commas"><datalist id="dl_people">${people.map(p => `<option value="${esc(p.name)}">${esc(p.owner)}</option>`).join("")}</datalist><span class="hint" data-ownprev="${esc(c.id)}">Owner fills automatically: ${esc(ownersFromAssignee(sh, v).join(", ") || "—")}</span>`; }
     if (sh.ownerCol === c.id && sh.assigneeCol) ctl = `<div class="calcbox"><span data-ownval>${esc(v || "—")}</span><small>From the assignee, using People & owners</small></div>`;
     const rmk = isRemark(sh, c);
-    const stamp = rmk && AI_ON ? `<span><button type="button" class="stamp" data-aisum="${esc(c.id)}" title="AI summary of this field">${ICON.spark} Summarise</button></span>` : "";
-    if (rmk) ctl = `<div class="rmkadd"><textarea class="inp" id="dr_rm_${esc(c.id)}" rows="2" placeholder="New update · added as ${esc(remarkStamp(sh))}"></textarea><div class="acts">${AI_ON ? `<button type="button" class="stamp" data-airw="rephrase" data-col="${esc(c.id)}">${ICON.spark} Rephrase</button><button type="button" class="stamp" data-airw="improve" data-col="${esc(c.id)}">${ICON.spark} Improve</button>` : ""}<span class="sp" style="flex:1"></span><button type="button" class="btn" data-rmadd="${esc(c.id)}">Add update</button></div></div>` + ctl;
+    const stamp = rmk && aiOK() ? `<span><button type="button" class="stamp" data-aisum="${esc(c.id)}" title="AI summary of this field">${ICON.spark} Summarise</button></span>` : "";
+    if (rmk) ctl = `<div class="rmkadd"><textarea class="inp" id="dr_rm_${esc(c.id)}" rows="2" placeholder="New update · added as ${esc(remarkStamp(sh))}"></textarea><div class="acts">${aiOK() ? `<button type="button" class="stamp" data-airw="rephrase" data-col="${esc(c.id)}">${ICON.spark} Rephrase</button><button type="button" class="stamp" data-airw="improve" data-col="${esc(c.id)}">${ICON.spark} Improve</button>` : ""}<span class="sp" style="flex:1"></span><button type="button" class="btn" data-rmadd="${esc(c.id)}">Add update</button></div></div>` + ctl;
     const half = ["text", "date", "number"].includes(c.type) && !rmk && sh.assigneeCol !== c.id && c.id !== titleCol(sh)?.id;
     return `<div class="field ${v ? "filled" : ""} ${half ? "half" : ""}" data-type="${esc(c.type)}" data-field="${esc(c.id)}"><div class="lbl"><label id="l_${esc(c.id)}" for="${id}">${esc(c.label)} <span class="typ">${esc(TYPES[c.type] || "")}</span></label>${stamp}</div>${ctl}</div>`;
   }).join("") + (rowId && S.rows[rowId]?.updatedAt ? `<div class="hint">Last saved ${esc(ago(S.rows[rowId].updatedAt))}${S.rows[rowId].updatedBy ? ` by ${esc(S.rows[rowId].updatedBy)}` : ""}</div>` : "");
@@ -2468,6 +2519,30 @@ function openQuickCol(anchor) {
 
 /* ---------- AI (Google Gemini) ---------- */
 const AI_ON = !!window.AI_FEATURES;
+/* AI can be switched off for each tracker. The setting is saved with the tracker, so it also applies to people it is shared with. */
+const aiAllowed = trackerId => AI_ON && !S.trackers[trackerId]?.aiOff;
+const aiOK = () => aiAllowed(curTracker()?.id);
+/* Private numbers are swapped for tokens before anything is sent to Google, and put back in the answer on this device. */
+function hidePrivate(text, map) {
+  const D = "[ \\u00A0\\-]", tok = (k, v) => { let t = map.byVal.get(v); if (!t) { map.n[k] = (map.n[k] || 0) + 1; t = `[HIDDEN-${k}-${map.n[k]}]`; map.byVal.set(v, t); map.byTok.set(`${k}-${map.n[k]}`, v); } return t; };
+  const re = (x, f = "g") => new RegExp(x, f), sub = (x, k, f) => { text = text.replace(re(x, f), m => tok(k, m)); };
+  text = text.replace(re(`((?:a/c|acct?|account)\\s*(?:no|num|number)?\\s*(?:is)?\\s*[.:#-]*\\s*)(\\d(?:${D}?\\d){5,19})(?!\\d)`, "gi"), (m, a, b) => a + tok("ACCOUNT", b));
+  sub(`(?<!\\d)(?:\\d{4}${D}\\d{4}${D}\\d{4}${D}\\d{4}(?:${D}?\\d{1,3})?|\\d{4}${D}\\d{6}${D}\\d{5})(?!\\d)`, "CARD");
+  text = text.replace(/(?<!\d)\d{13,19}(?!\d)/g, m => { let t = 0; [...m].reverse().forEach((c, i) => { let d = +c; if (i % 2) { d *= 2; if (d > 9) d -= 9; } t += d; }); return tok(t % 10 ? "ACCOUNT" : "CARD", m); });
+  sub("(?<![A-Za-z0-9])[A-Z]{5}\\d{4}[A-Z](?![A-Za-z0-9])", "PAN", "gi");
+  sub(`(?<!\\d)(?:(?:\\+|00)?91${D}?|0)?(?:[6-9]\\d{4}${D}?\\d{5}|[6-9]\\d{2}${D}\\d{3}${D}\\d{4})(?!\\d)`, "MOBILE");
+  sub(`(?<!\\d)[2-9]\\d{3}${D}\\d{4}${D}\\d{4}(?!\\d)`, "AADHAAR");
+  sub(`\\+\\d{1,3}${D}?\\d(?:${D}?\\d){6,12}(?!\\d)`, "MOBILE");
+  text = text.replace(re(`(?<!\\d)\\d{3,}(?:${D}\\d{3,})+(?!\\d)`), m => m.replace(/\D/g, "").length >= 9 ? tok("ACCOUNT", m) : m);
+  sub("(?<!\\d)\\d{9,}(?!\\d)", "ACCOUNT");
+  return text;
+}
+const showPrivate = (text, map) => text.replace(/\[?HIDDEN[-_ ]([A-Z]+)[-_ ](\d+)\]?/gi, (m, k, n) => map.byTok.get(`${k.toUpperCase()}-${n}`) ?? m);
+/* Shorten text without leaving half a number at the end */
+const cutText = (t, n) => { t = String(t); return t.length <= n ? t : t.slice(0, n).replace(/\d[\d \u00A0-]*$/, ""); };
+const AI_PRIVACY = "Account, card, mobile, PAN and Aadhaar numbers are hidden before sending. Names, emails and other text are sent as written.";
+let AI_HID = 0;
+const hidNote = () => AI_HID ? ` · ${plural(AI_HID, "private number")} hidden from Google` : "";
 const AI = {key: "", model: "", models: [], auto: true};
 try { Object.assign(AI, JSON.parse(localStorage.getItem("ai-settings") || "{}")); } catch (e) {}
 const saveAI = () => { try { localStorage.setItem("ai-settings", JSON.stringify(AI)); } catch (e) {} };
@@ -2489,15 +2564,20 @@ async function aiLoadModels() {
   if (AI.auto || !AI.models.some(m => m.id === AI.model)) AI.model = pickBestModel(AI.models);
   AI.updatedAt = new Date().toISOString(); saveAI(); return AI.models;
 }
-async function gemini(prompt, {json = false, system = "", temp = 0.3} = {}) {
+async function gemini(prompt, {json = false, system = "", temp = 0.3, sheets = null, test = false} = {}) {
+  // Every AI request passes through here: stop if any tracker involved has AI switched off
+  if (!test) { const ts = sheets ? [...new Set(sheets.map(id => tid(S.sheets[id] || {})))] : [curTracker()?.id], off = ts.filter(t => !aiAllowed(t)); if (off.length || !ts.length) throw new Error(`AI is switched off for ${off.map(t => trackerList().find(x => x.id === t)?.name || "this tracker").join(", ") || "this tracker"}. Nothing was sent.`); }
   if (!AI.key) throw new Error("Add your Gemini API key in AI → Settings.");
   if (!AI.model) await aiLoadModels();
+  const hid = {byVal: new Map(), byTok: new Map(), n: {}};
+  prompt = hidePrivate(prompt, hid); system = hidePrivate(system, hid); AI_HID = hid.byVal.size;
+  if (AI_HID) system += `${system ? " " : ""}Tokens such as [HIDDEN-ACCOUNT-1] stand for private numbers. Copy a token exactly, including the brackets, wherever you mention it. Never guess the number.`;
   const body = {contents: [{role: "user", parts: [{text: prompt}]}], generationConfig: {temperature: temp, ...(json ? {responseMimeType: "application/json"} : {})}};
   if (system) body.systemInstruction = {parts: [{text: system}]};
   const r = await fetch(`${GAPI}/models/${encodeURIComponent(AI.model)}:generateContent`, {method: "POST", headers: {"Content-Type": "application/json", "x-goog-api-key": AI.key}, body: JSON.stringify(body)});
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(r.status === 429 ? "Free-tier limit reached for this model. Wait a minute or pick another model in AI → Settings." : (j.error?.message || `Google returned ${r.status}`));
-  const txt = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("");
+  const txt = showPrivate((j.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join(""), hid);
   if (!txt) throw new Error(j.promptFeedback?.blockReason ? "Google blocked this request (" + j.promptFeedback.blockReason + ")." : "The model returned no answer. Try again.");
   if (!json) return txt;
   try { return JSON.parse(txt.replace(/^```(?:json)?\s*|\s*```$/g, "")); } catch (e) { throw new Error("The model's answer wasn't in the expected format. Try again."); }
@@ -2511,7 +2591,7 @@ function sheetsContext(ids, maxChars = 350000) {
     const lines = [head];
     for (const r of rows) {
       const st = rowState(sh, r), flags = [st.imp ? "IMPORTANT" : "", st.breach ? `ETA CROSSED +${st.late}d` : "", isDoneRow(sh, r) ? "DONE" : ""].filter(Boolean).join(",");
-      const vals = cols.map(c => { let v = c.type === "calc" ? calcCell(sh, c, r).text : ((r.cells || {})[c.id] || ""); v = String(v).replace(/\s*\n\s*/g, " ⏎ "); return v.length > 700 ? v.slice(0, 700) + "…" : v; });
+      const vals = cols.map(c => { let v = c.type === "calc" ? calcCell(sh, c, r).text : ((r.cells || {})[c.id] || ""); v = String(v).replace(/\s*\n\s*/g, " ⏎ "); return v.length > 700 ? cutText(v, 700) + "…" : v; });
       const line = `${r.id} | ${vals.join(" | ")} | ${flags} | ${(r.updatedAt || "").slice(0, 10)}`;
       if (used + line.length > maxChars) { lines.push("…(more rows omitted for length)"); break; }
       used += line.length; lines.push(line);
@@ -2530,7 +2610,7 @@ function aiHTML(t) {
   return h.replace(/(<li>.*?<\/li>)+/g, m => `<ul>${m}</ul>`);
 }
 function sheetPicker(id, preset) {
-  const trks = trackerList(); const sel = new Set(preset);
+  const trks = trackerList().filter(t => aiAllowed(t.id)); const sel = new Set(preset);
   return `<div class="group aipick" id="${id}">${trks.map(t => { const sh = sheetList(t.id); if (!sh.length) return ""; return `<div data-g="${esc(t.id)}"><label class="ck head"><input type="checkbox" data-grp="${esc(t.id)}" ${sh.every(s => sel.has(s.id)) ? "checked" : ""}> ${esc(t.name)} <span class="n">${sh.length} sheets</span></label><div class="kids">${sh.map(s => `<label class="ck"><input type="checkbox" data-sh="${esc(s.id)}" ${sel.has(s.id) ? "checked" : ""}> ${esc(s.name)} <span class="n">${rowsOf(s.id).length}</span></label>`).join("")}</div></div>`; }).join("")}</div>`;
 }
 function wirePicker(root, id) {
@@ -2556,12 +2636,13 @@ function openAI(tab) {
   });
   document.querySelector("#dlg .mbox").classList.add("wide");
 }
-const needKey = pane => { if (AI.key) return false; pane.innerHTML = `<div class="banner">Add your Gemini API key in <button class="stamp" type="button" data-aitab="settings">Settings</button> to use AI.</div>`; return true; };
+const needKey = pane => { if (!trackerList().some(t => aiAllowed(t.id))) { pane.innerHTML = `<div class="banner">AI is switched off for all your trackers. The owner can turn it on in Settings.</div>`; return true; } if (AI.key) return false; pane.innerHTML = `<div class="banner">Add your Gemini API key in <button class="stamp" type="button" data-aitab="settings">Settings</button> to use AI.</div>`; return true; };
 function paneAsk(pane) {
   if (needKey(pane)) return;
   const preset = AIP.askSheets || (S.sheetId ? [S.sheetId] : sheetList().map(s => s.id));
   const ideas = ["What's pending with the bank for more than 20 working days?", "Which APIs are blocked and why?", "Summarise everything that crossed its ETA", "What changed in the last 7 days?", "Who owns the most open items?"];
   pane.innerHTML = `<div class="field"><span class="lbl">Answer from these sheets</span>${sheetPicker("ai_ask_sh", preset)}</div>
+    <span class="hint">${AI_PRIVACY}</span>
     <div class="field"><label for="ai_q">Your question</label><textarea class="inp" id="ai_q" rows="2" placeholder="Ask anything about the selected sheets…">${esc(AIP.q || "")}</textarea>
       <div class="chips">${ideas.map(q => `<button type="button" class="chip t-neu" data-idea="${esc(q)}">${esc(q)}</button>`).join("")}</div></div>
     <button class="btn primary" type="button" id="ai_go" style="align-self:flex-start">${ICON.spark} Ask</button>
@@ -2571,7 +2652,7 @@ function paneAsk(pane) {
   const run = async () => {
     const ids = sel(); AIP.askSheets = ids; AIP.q = q.value.trim(); if (!AIP.q) { q.focus(); return; } if (!ids.length) { toast("Pick at least one sheet"); return; }
     go.disabled = true; out.innerHTML = `<div class="aithink">Reading ${ids.length} sheet${ids.length > 1 ? "s" : ""}…</div>`;
-    try { AIP.last = await gemini(`Tracker data:\n\n${sheetsContext(ids)}\n\nQuestion: ${AIP.q}`, {system: aiSystem()}); out.innerHTML = aiHTML(AIP.last) + `<div class="aimeta">${esc(AI.model)} · answers can be wrong, check the linked entries</div>`; }
+    try { AIP.last = await gemini(`Tracker data:\n\n${sheetsContext(ids)}\n\nQuestion: ${AIP.q}`, {system: aiSystem(), sheets: ids}); out.innerHTML = aiHTML(AIP.last) + `<div class="aimeta">${esc(AI.model)} · answers can be wrong, check the linked entries${hidNote()}</div>`; }
     catch (e) { out.innerHTML = `<div class="banner" style="color:var(--bad)">${esc(e.message)}</div>`; }
     go.disabled = false;
   };
@@ -2605,9 +2686,9 @@ Structure the body with short sections: Summary; Completed; In progress; Pending
 Return JSON: {"subject": string, "body": string}.
 
 Tracker data:
-${sheetsContext(ids)}`, {json: true, system: aiSystem(), temp: 0.4});
+${sheetsContext(ids)}`, {json: true, system: aiSystem(), temp: 0.4, sheets: ids});
       out.innerHTML = `<div class="field"><label for="ai_subj">Subject</label><input class="inp" id="ai_subj" value="${esc(j.subject || "")}"></div><div class="field"><label for="ai_body">Body</label><textarea class="inp" id="ai_body" rows="16">${esc(j.body || "")}</textarea></div>
-        <div class="row2" style="flex:none"><button class="btn primary" type="button" id="ai_copy" style="flex:none">Copy email</button><button class="btn" type="button" id="ai_again" style="flex:none">Draft again</button></div><span class="hint">Edit freely, then paste into Outlook. Check the facts before sending.</span>`;
+        <div class="row2" style="flex:none"><button class="btn primary" type="button" id="ai_copy" style="flex:none">Copy email</button><button class="btn" type="button" id="ai_again" style="flex:none">Draft again</button></div><span class="hint">Edit freely, then paste into Outlook. Check the facts before sending${hidNote()}.</span>`;
       out.querySelector("#ai_copy").onclick = () => { const t = `Subject: ${out.querySelector("#ai_subj").value}\n\n${out.querySelector("#ai_body").value}`; navigator.clipboard.writeText(t).then(() => toast("Email copied"), () => { out.querySelector("#ai_body").select(); document.execCommand("copy"); toast("Email copied"); }); };
       out.querySelector("#ai_again").onclick = () => go.click();
     } catch (e) { out.innerHTML = `<div class="banner" style="color:var(--bad)">${esc(e.message)}</div>`; }
@@ -2632,7 +2713,7 @@ function paneSum(pane) {
     const tc = titleCol({id: sid, ...sh});
     go.disabled = true; out.innerHTML = `<div class="aithink">Summarising ${rows.length} entries…</div>`;
     try {
-      const j = await gemini(`For each entry, write the CURRENT status in at most 2 short sentences (max 220 characters), based on the latest dated update first. Keep names, dates and who it is pending with. Return JSON object mapping row_id to summary.\n\n${rows.map(r => `row_id: ${r.id}\ntitle: ${(r.cells || {})[tc?.id] || ""}\ntext: ${String(r.cells[cid]).slice(0, 4000)}`).join("\n---\n")}`, {json: true, system: aiSystem()});
+      const j = await gemini(`For each entry, write the CURRENT status in at most 2 short sentences (max 220 characters), based on the latest dated update first. Keep names, dates and who it is pending with. Return JSON object mapping row_id to summary.\n\n${rows.map(r => `row_id: ${r.id}\ntitle: ${(r.cells || {})[tc?.id] || ""}\ntext: ${cutText(r.cells[cid], 4000)}`).join("\n---\n")}`, {json: true, system: aiSystem()});
       const res = rows.map(r => ({r, s: String(j[r.id] || "").trim()})).filter(x => x.s);
       const tgtOpts = cols.filter(c => (c.type === "long" || c.type === "text") && c.id !== cid);
       out.innerHTML = `<div class="sumlist">${res.map(x => `<label class="sumrow"><input type="checkbox" data-sr="${x.r.id}" checked><span><b>${esc((x.r.cells || {})[tc?.id] || "Entry")}</b><span class="aitxt" contenteditable="true">${esc(x.s)}</span></span></label>`).join("")}</div>
@@ -2651,13 +2732,22 @@ function paneSum(pane) {
 }
 function paneSettings(pane) {
   const opts = () => AI.models.length ? AI.models.map(m => `<option value="${esc(m.id)}" ${m.id === AI.model ? "selected" : ""}>${esc(m.label)}${m.free ? " · free tier" : ""} — ${esc(m.id)}</option>`).join("") : `<option value="">Click “Update models” after adding your key</option>`;
-  pane.innerHTML = `<div class="field"><label for="ai_key">Gemini API key</label><div class="row2" style="flex:none"><input class="inp" id="ai_key" type="password" autocomplete="off" placeholder="AIza…" value="${esc(AI.key)}" style="flex:1"><button class="btn" type="button" id="ai_show" style="flex:none">Show</button></div>
+  const own = !VIEWONLY && !window.BT_COLLAB;
+  pane.innerHTML = `${own ? `<div class="field"><span class="lbl">Use AI in these trackers</span><div class="group" id="ai_trk">${trackerList().map(t => `<label class="ck"><input type="checkbox" data-ait="${esc(t.id)}" ${aiAllowed(t.id) ? "checked" : ""}> ${esc(t.name)} <span class="n">${aiAllowed(t.id) ? "On" : "Off"}</span></label>`).join("") || `<p class="hint">No trackers yet.</p>`}</div>
+      <span class="hint">When off, AI buttons disappear and nothing from that tracker is sent to Google. This also applies to people you share it with.</span></div>` : aiOK() ? "" : `<div class="banner">The owner has switched off AI for this tracker.</div>`}
+    <div class="field"><label for="ai_key">Gemini API key</label><div class="row2" style="flex:none"><input class="inp" id="ai_key" type="password" autocomplete="off" placeholder="AIza…" value="${esc(AI.key)}" style="flex:1"><button class="btn" type="button" id="ai_show" style="flex:none">Show</button></div>
       <span class="hint">Get a free key at aistudio.google.com/apikey. The key is stored only in this browser, never in the website files or the shared database.</span></div>
     <div class="field"><label for="ai_model">Model</label><select class="inp" id="ai_model">${opts()}</select>
       <label class="ck"><input type="checkbox" id="ai_auto" ${AI.auto ? "checked" : ""}> Always use the newest free Flash model when updating</label>
       <div class="row2" style="flex:none"><button class="btn" type="button" id="ai_upd" style="flex:none">↻ Update models</button><button class="btn" type="button" id="ai_test" style="flex:none">Test</button></div>
       <span class="hint" id="ai_smsg">${AI.updatedAt ? `Model list updated ${esc(ago(AI.updatedAt))}.` : ""} Models marked “free tier” (Flash, Flash-Lite, Gemma) can be used without billing, within Google's daily limits.</span></div>
-    <div class="banner" style="font-size:12.5px">Tip: in Google Cloud console → Credentials, restrict this key to your website address (HTTP referrer) so it can't be used elsewhere. Entry text you send to AI goes to Google.</div>`;
+    <div class="banner" style="font-size:12.5px">Tip: in Google Cloud console → Credentials, restrict this key to your website address (HTTP referrer) so it can't be used elsewhere.</div><div class="banner"><b>What Google receives:</b> the entry text you ask about. ${AI_PRIVACY} Long numbers such as amounts of 9 digits or more are hidden too.</div>`;
+  pane.querySelector("#ai_trk")?.addEventListener("change", async e => {
+    const id = e.target.dataset.ait, on = e.target.checked, t = trackerList().find(x => x.id === id); if (!t) return;
+    const base = S.trackers[id] || {name: t.name, short: t.short || "", order: t.order ?? 0}, next = {...base}; if (on) delete next.aiOff; else next.aiOff = true;
+    e.target.closest(".ck").querySelector(".n").textContent = on ? "On" : "Off";
+    await store.put("trackers", id, next); if (!on && AIP.last) AIP.last = null; toast(`AI is ${on ? "on" : "off"} for ${t.name}`); render();
+  });
   const msg = pane.querySelector("#ai_smsg"), keyIn = pane.querySelector("#ai_key");
   pane.querySelector("#ai_show").onclick = e => { keyIn.type = keyIn.type === "password" ? "text" : "password"; e.target.textContent = keyIn.type === "password" ? "Show" : "Hide"; };
   keyIn.addEventListener("change", () => { AI.key = keyIn.value.trim(); saveAI(); });
@@ -2666,7 +2756,7 @@ function paneSettings(pane) {
   pane.querySelector("#ai_upd").onclick = async () => { AI.key = keyIn.value.trim(); saveAI(); msg.textContent = "Checking Google for the latest models…"; msg.style.color = "";
     try { await aiLoadModels(); pane.querySelector("#ai_model").innerHTML = opts(); msg.textContent = `Found ${AI.models.length} models. Using ${AI.model}.`; } catch (e) { msg.textContent = e.message; msg.style.color = "var(--bad)"; } };
   pane.querySelector("#ai_test").onclick = async () => { AI.key = keyIn.value.trim(); saveAI(); msg.textContent = "Testing…"; msg.style.color = "";
-    try { const t = await gemini("Reply with the single word: ready"); msg.textContent = `Working ✓ (${AI.model} said “${t.trim().slice(0, 30)}”)`; msg.style.color = "var(--good)"; } catch (e) { msg.textContent = e.message; msg.style.color = "var(--bad)"; } };
+    try { const t = await gemini("Reply with the single word: ready", {test: true}); msg.textContent = `Working ✓ (${AI.model} said “${t.trim().slice(0, 30)}”)`; msg.style.color = "var(--good)"; } catch (e) { msg.textContent = e.message; msg.style.color = "var(--bad)"; } };
 }
 /* entry form: summarise one field */
 async function summariseField(cid, btn) {
@@ -2676,7 +2766,7 @@ async function summariseField(cid, btn) {
   const field = btn.closest(".field"); field.querySelector(".aisum")?.remove();
   const box = document.createElement("div"); box.className = "aisum"; box.innerHTML = `<span class="aithink">Summarising…</span>`; field.appendChild(box);
   try {
-    const s = await gemini(`Summarise the CURRENT status of this tracker entry in at most 2 short sentences (max 220 characters). Start from the latest dated update, keep names, dates and who it's pending with.\n\n${txt.slice(0, 8000)}`, {system: aiSystem()});
+    const s = await gemini(`Summarise the CURRENT status of this tracker entry in at most 2 short sentences (max 220 characters). Start from the latest dated update, keep names, dates and who it's pending with.\n\n${cutText(txt, 8000)}`, {system: aiSystem()});
     box.innerHTML = `<div class="aitxt">${esc(s.trim())}</div><div class="row2" style="flex:none"><button type="button" class="stamp" data-aiuse="${esc(cid)}">Add as today's update</button><button type="button" class="stamp" data-aiuse="${esc(cid)}" data-mode="copy">Copy</button></div>`;
   } catch (e) { box.innerHTML = `<span style="color:var(--bad)">${esc(e.message)}</span>`; }
 }
@@ -2685,7 +2775,7 @@ async function aiFilter(q) {
   if (!AI.key) throw new Error("Add your Gemini API key in AI → Settings first.");
   const sid = S.sheetId, sh = {id: sid, ...S.sheets[sid]}, cols = sh.columns || [];
   const schema = cols.map(c => { const k = fkind(c); return {id: c.id, label: c.label, type: c.type === "calc" ? `number (${CALC[c.calc?.kind]?.name || "calculated"}, in days)` : c.type, ...(c.type === "select" ? {options: c.options || []} : {}), allowed_ops: k === "in" ? ["in", "empty", "notempty"] : k === "date" ? ["before", "after", "on", "between", "overdue", "next7", "last7", "thismonth", "empty", "notempty"] : k === "num" ? ["gt", "lt", "eq", "between", "empty", "notempty"] : ["contains", "notcontains", "empty", "notempty"]}; });
-  const sample = rowsOf(sid).slice(0, 8).map(r => Object.fromEntries(cols.filter(c => c.type !== "calc").map(c => [c.label, String((r.cells || {})[c.id] || "").slice(0, 60)])));
+  const sample = rowsOf(sid).slice(0, 8).map(r => Object.fromEntries(cols.filter(c => c.type !== "calc").map(c => [c.label, cutText((r.cells || {})[c.id] || "", 60)])));
   const j = await gemini(`Convert the user's request into filters for a table. Today is ${todayISO()}.
 Columns: ${JSON.stringify(schema)}
 Example rows: ${JSON.stringify(sample)}
@@ -3019,6 +3109,8 @@ document.addEventListener("click", e => {
     case "importx": closeModal(); $("#fileIn").click(); break;
     case "cmdk": openCmdk(); break;
     case "share": openSheetAccess(); break;
+    case "links": openLinks(); break;
+    case "aiset": openAI("settings"); break;
     case "keys": openKeys(); break;
     case "export": openExport(S.view === "sheet" ? "sheet" : S.view === "dash" ? "dash" : "tracker"); break;
     case "exportone": openExport("sheet"); break;
@@ -3042,7 +3134,7 @@ document.addEventListener("click", e => {
     case "backup": openBackup(); break;
     case "splitsec": splitExistingSheet(); break;
     case "gsave": saveGrid(); break;
-    case "ai": openAI(); break;
+    case "ai": if (!aiOK()) { openAI("settings"); break; } openAI(); break;
     case "remarkset": openRemarkSettings(); break;
     case "assignset": openAssigneeSettings(); break;
     case "statusset": openStatusSettings(); break;
@@ -3099,7 +3191,7 @@ function ckActions() {
     inSheet && ["New entry", "add", "N"], ["New sheet", "newsheet"], ["New dashboard (AI suggestions)", "newdash"], ["Import sheets from Excel", "import"], ["Download Excel", "export"],
     inSheet && ["Filter this sheet", "filter"], inSheet && ["Format table", "fmt"], ["Theme & appearance", "theme"], ["Full screen", "fullscreen", "F"],
     ct && [`Status workflow for ${ct.name}`, "workflow"], ct && [`People & owners for ${ct.name}`, "people"], ct && [`Holiday calendar for ${ct.name}`, "holidays"],
-    ["Share sheets (view-only link)", "share"], ["New tracker (another bank)", "newtracker"], ["Keyboard shortcuts", "keys", "?"], AI_ON && ["Ask AI", "ai"]
+    ["Share sheets (view-only link)", "share"], ["Shared links (see all, turn off)", "links"], ["New tracker (another bank)", "newtracker"], ["Keyboard shortcuts", "keys", "?"], aiOK() && ["Ask AI", "ai"]
   ].filter(Boolean).map(([label, act, k]) => ({kind: "act", label, act, k}));
 }
 function openCmdk() {
@@ -3157,9 +3249,10 @@ document.addEventListener("keydown", e => {
 
 /* ---------- Toast + confetti ---------- */
 let tT; function toast(msg, withUndo) {
-  const t = $("#toast"); t.innerHTML = "✓  " + esc(msg) + (withUndo ? ` <button type="button" id="undoBtn">Undo</button>` : "");
+  const bad = /^(Couldn't|Can't|Sharing is blocked|AI is switched off)/.test(msg), ask = /^(Pick|Tick|Enter |Add (at|your)|Check |Choose|Fill|View only|Only |No |Nothing|That |Press |Type |Open a|Create a)/.test(msg);
+  const t = $("#toast"); t.innerHTML = (bad ? "⚠  " : ask ? "" : "✓  ") + esc(msg) + (withUndo ? ` <button type="button" id="undoBtn">Undo</button>` : "");
   t.classList.toggle("undo", !!withUndo); t.classList.add("show"); clearTimeout(tT);
-  tT = setTimeout(() => t.classList.remove("show", "undo"), withUndo ? 8000 : 2600);
+  tT = setTimeout(() => t.classList.remove("show", "undo"), withUndo ? 8000 : bad ? 7000 : 2600);
   if (withUndo) $("#undoBtn").onclick = () => doUndo();
 }
 /* ---------- Undo ---------- */
@@ -3355,7 +3448,7 @@ document.addEventListener("drop", e => {
 document.addEventListener("dragend", () => { clearDrop(); DRAG = null; });
 /* ---------- Module API (dashboard / AI modules plug in here) ---------- */
 window.BT = {
-  get S() { return S; }, get store() { return store; }, get AI_ON() { return AI_ON; }, get AI() { return AI; }, get pending() { return pending; },
+  get S() { return S; }, get store() { return store; }, get AI_ON() { return aiOK(); }, get AI() { return AI; }, get pending() { return pending; },
   $, esc, uid, clone, toast, render, renderNav, topbar, openDialog, closeDialog, pushUndo, snap, pool, pressGroup,
   sheetList, trackerList, curTracker, setTracker, tid, rowsOf, calcCell, rowState, isDoneRow, statusCol, titleCol, statusesOf, tone, fmtDate, normDate, todayISO, ago,
   openDrawer, gemini, openAI, inferSheets, openImportDialog, trackerColor, ICON, TYPES, SWATCH, saveFilters, get DL() { return typeof DL === "undefined" ? null : DL; },

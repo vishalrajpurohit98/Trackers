@@ -441,3 +441,14 @@ tr.grp button svg{width:15px;height:15px;color:var(--muted)} tr.grp button[aria-
 .cfg{grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px} .cfg label{align-items:stretch;justify-content:flex-end;color:var(--ink);font-size:14px}
 .keyrow>span:first-child{flex-basis:200px}
 @media (max-width:760px){.phead .sides{padding:4px 16px} .keyrow>span:first-child{flex-basis:120px}}
+
+/* ---------- shared links and AI settings ---------- */
+.shlist.full{max-height:none;overflow:visible} .shrow{border-radius:var(--r-md);align-items:flex-start;flex-wrap:nowrap} .shmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.shwho{overflow-wrap:anywhere} .shmain .inp{margin-top:4px} .shacts{flex:none;justify-content:flex-end} .shacts .btn{min-height:36px;padding-inline:12px}
+.linkwarn{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap} .linkwarn .btn{min-height:36px}
+.menu-pop button .n{margin-left:auto;color:var(--muted)}
+body.viewonly [data-act=links],body.viewonly [data-act=aiset],body.collab [data-act=links],body.collab [data-act=aiset]{display:none!important}
+@media (max-width:760px){.shrow{flex-wrap:wrap} .shmain{flex-basis:100%} .shacts{justify-content:flex-start}}
+.mbox .seg,.mbox .aitabs{flex:none;align-self:flex-start}
+#aipane{display:flex;flex-direction:column;gap:16px} #aipane>.banner{margin:0} #aipane .field{flex:none}
+@media (max-width:760px){.topbar>.trkm{flex:1 1 0;min-width:0} .trkm>.btn{max-width:100%;justify-content:flex-start!important} .trkm .tn{max-width:none;min-width:0} .topbar>*:not(.trkm):not(.tabs){flex-shrink:0}}

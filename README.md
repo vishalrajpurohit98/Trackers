@@ -130,6 +130,12 @@ Dashboards sit in the same tab bar and side list as your sheets, marked with a d
 
 ---
 
+### AI switch and privacy
+
+- **⋯ → AI settings → Use AI in these trackers** turns AI on or off for each tracker. When off, AI buttons disappear, requests are blocked, and the same applies to people the tracker is shared with.
+- Account, card, mobile, PAN and Aadhaar numbers are replaced with tokens before anything is sent to Google and put back in the answer on your device. Numbers of 9 digits or more are treated as account numbers.
+- This works by pattern. Names, emails, addresses and short numbers are sent as written.
+
 ## D. Sharing sheets and dashboards with View / Edit access (GitHub version)
 
 **Sheets:** open **⋯** at the right of the top bar and click **Share sheets** (or use the tracker switcher → Share sheets).
@@ -169,7 +175,11 @@ Limits:
 - Collaborators can't create new sheets or dashboards in the owner's project.
 - Offline edits sync only while the tab stays open.
 
-The older **view-only sheet links** (tracker switcher → Share sheets) still work as before. They keep a read-only copy for people outside your team, which can be opened without signing in. To give people **edit** access, use dashboard sharing.
+**View-only links** (Share sheets → Anyone with the link) keep a read-only copy for people outside your team, which can be opened without signing in. Each link works for 7 days, 30 days or until you turn it off. To give people **edit** access, share with named people instead.
+
+**⋯ → Shared links** lists everything that is shared, across all trackers: who can open it, which sheets, when it ends, and a **Turn off** button. When a link ends, the database refuses it and the owner's app deletes its copy of the data. Ended links can be renewed for 7 days.
+
+> The end date is enforced by `database.rules.json`. Publish the updated rules (section B.1.2). Until then, only the app itself stops an ended link.
 
 ---
 

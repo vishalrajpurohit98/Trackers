@@ -46,8 +46,9 @@
 
     "shares": {
       "$shareId": {
-        ".read": "data.child('mode').val() === 'link' || (auth != null && (data.child('owner').val() === auth.uid || (auth.token.email_verified === true && data.child('emails').child(auth.token.email.toLowerCase().replace('.', ',')).exists())))",
-        ".write": "auth != null && ((data.exists() && data.child('owner').val() === auth.uid) || (!data.exists() && newData.child('owner').val() === auth.uid))"
+        ".read": "(auth != null && data.child('owner').val() === auth.uid) || ((!data.child('expiresAt').exists() || data.child('expiresAt').val() > now) && (data.child('mode').val() === 'link' || (auth != null && auth.token.email_verified === true && data.child('emails').child(auth.token.email.toLowerCase().replace('.', ',')).exists())))",
+        ".write": "auth != null && ((data.exists() && data.child('owner').val() === auth.uid) || (!data.exists() && newData.child('owner').val() === auth.uid))",
+        "expiresAt": { ".read": true, ".validate": "newData.isNumber()" }
       }
     }
   }
