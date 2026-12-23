@@ -261,7 +261,10 @@ Use **Backup & restore** (tracker switcher) for a `.json` copy; it now includes 
 |---|---|
 | Top bar | Tracker switcher and project settings, **Today**, dashboards, sheets, search (Ctrl + K), AI, save status, and **⋯** (share, import, download, theme, full screen, shortcuts, sign out) |
 | **Today** | Entries that are late, important or due within 7 days, split into With Bank and With Fable, plus a summary of every sheet |
-| Sheet | Who each entry is with (click to filter), entries past their ETA, search, Table / Cards / Board, Filter, Format, Group, Sheet settings, Add entry |
+| Sheet | Who each entry is with (click to filter), entries past their ETA, search, Table / Cards, Filter, Format, Group, Sheet settings, Add entry |
+| Filters | One row under the toolbar shows every active filter (owner, Urgent, column filters) with ✕ to remove each |
+| Urgent | Open entries that are important or past their ETA. The red number on each sheet tab is the same count; closed entries are never counted |
+| Groups | Click a group heading to fold it. Closed starts folded. Searching or filtering shows every match |
 | Side menu | Hidden by default. Press **[** or the menu button to show it |
 
 **Who an entry is with** is worked out in this order:

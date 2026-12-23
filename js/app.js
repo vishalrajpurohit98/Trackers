@@ -38,8 +38,8 @@ function tone(v) {
   if (/(not required|out of scope|^na$|^n\/a$|^none$|^no$)/.test(s)) return "neu";
   if (/(complete|closed|done|^yes$|received|agreed|approved|live|signed)/.test(s)) return "good";
   if (/(wip|progress|pending|post |clarity|confirm|phase|rfi|hold|review|open|^ma$)/.test(s)) return "warn";
-  if (/(bank|fable|owner)/.test(s)) return "info";
-  return "info";
+  if (/^(high|highest|urgent|p0|p1)$/.test(s)) return "bad";
+  return "neu";
 }
 const TONE_ORDER = {good:0, warn:1, info:2, bad:3, neu:4};
 
@@ -309,7 +309,7 @@ function startViewer(auth) {
   $("#signOutBtn").onclick = () => auth.signOut().then(() => location.replace(location.href));
   window.addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
   // view-only guards
-  const OK_ACTS = new Set(["toggleside", "theme", "fullscreen", "export", "exportone", "filter", "clear", "fmt", "cmdk", "keys", "onlyred", "attn", "ai", "notecancel", "side", "group", "moremenu", "signout"]);
+  const OK_ACTS = new Set(["toggleside", "theme", "fullscreen", "export", "exportone", "filter", "clear", "fmt", "cmdk", "keys", "onlyred", "attn", "ai", "notecancel", "side", "group", "fold", "tabsmenu", "moremenu", "signout"]);
   document.addEventListener("click", e => {
     if (!VIEWONLY) return;
     const a = e.target.closest("[data-act]");
@@ -429,7 +429,7 @@ function collabGuards() {
     const a = e.target.closest("[data-act]");
     if (a && OWNER_ONLY.has(a.dataset.act) && !a.closest("#dlg")) { e.preventDefault(); e.stopImmediatePropagation(); toast("Only the owner can change this."); return; }
     if (window.BT_COLLAB.role !== "edit") {
-      if (a && !["toggleside", "theme", "fullscreen", "export", "exportone", "filter", "clear", "fmt", "cmdk", "keys", "onlyred", "attn", "ai", "notecancel", "dashedit", "side", "group", "moremenu", "signout"].includes(a.dataset.act) && !a.closest("#dlg") && !a.closest("#modal")) { e.preventDefault(); e.stopImmediatePropagation(); toast("View only"); return; }
+      if (a && !["toggleside", "theme", "fullscreen", "export", "exportone", "filter", "clear", "fmt", "cmdk", "keys", "onlyred", "attn", "ai", "notecancel", "dashedit", "side", "group", "fold", "tabsmenu", "moremenu", "signout"].includes(a.dataset.act) && !a.closest("#dlg") && !a.closest("#modal")) { e.preventDefault(); e.stopImmediatePropagation(); toast("View only"); return; }
       if (e.target.closest("[data-imp], .rowck")) { e.preventDefault(); e.stopImmediatePropagation(); return; }
       const td = e.target.closest("td[data-cell]"); if (td && !e.target.closest("[data-rmksum]")) { e.preventDefault(); e.stopImmediatePropagation(); const tr = td.closest("tr[data-row]"); if (tr) openDrawer(S.rows[tr.dataset.row]?.sheetId, tr.dataset.row); }
     }
@@ -692,7 +692,7 @@ function trkMenuHTML() {
 function topbar(crumb, extra = "") {
   const signed = !$("#userChip").hidden, st = $("#sync").dataset.s;
   return `<div class="topbar"><button class="btn ghost sidetog" type="button" data-act="toggleside" aria-pressed="${!S.noside}" title="Side menu (press [ )" aria-label="Side menu">${ICON.side}</button>${trkMenuHTML()}
-    ${tabsHTML()}
+    ${tabsHTML()}<div class="menu tabsmore" hidden><button class="btn ghost" type="button" data-act="tabsmenu" aria-haspopup="true" title="All sheets and dashboards">All${ICON.down}</button><div class="menu-pop" id="tabsMenu" hidden></div></div>
     <button class="cmdk-btn" type="button" data-act="cmdk" title="Search everything (Ctrl+K)" aria-label="Search everything">${ICON.search}<span class="cl">Search</span><span class="kbd">Ctrl K</span></button>
     ${AI_ON ? `<button class="btn ghost aibtn" type="button" data-act="ai" title="AI assistant" aria-label="AI assistant">${ICON.spark}<span class="bl">AI</span></button>` : ""}
     <span class="tsync" data-s="${esc(st)}" title="${esc($("#syncTxt").textContent)}"><i></i><span>${st === "ok" ? "Saved" : st === "saving" ? "Saving…" : st === "offline" ? "Offline" : "Connecting…"}</span></span>
@@ -710,8 +710,8 @@ function tabsHTML() {
   const ct = curTracker(); if (!ct) return "";
   const list = sheetList();
   return `<nav class="tabs" aria-label="Sheets">${VIEWONLY || window.BT_COLLAB ? "" : `<span class="tabw"><button type="button" class="tab" data-home aria-selected="${S.view === "home"}"><span class="nm">Today</span></button></span>`}${window.BTDash ? window.BTDash.tabsHTML() : ""}${list.map((s, i) => {
-    const rs = rowsOf(s.id), red = rs.filter(r => { const st = rowState(s, r); return st.imp || st.breach; }).length;
-    return `<span class="tabw" draggable="true" data-dragsheet="${esc(s.id)}"><button type="button" class="tab" data-sheet="${esc(s.id)}" aria-selected="${S.view === "sheet" && S.sheetId === s.id}" title="${esc(s.name)} · drag to reorder"><span class="nm">${esc(s.name)}</span>${gridDirtyCount(s.id) ? `<span class="gdot" title="Unsaved grid edits"></span>` : ""}${red ? `<span class="red" title="${rs.length} entries, ${red} important or past ETA">${red}</span>` : ""}</button></span>`;
+    const rs = rowsOf(s.id), red = rs.filter(r => isUrgent(s, r)).length;
+    return `<span class="tabw" draggable="true" data-dragsheet="${esc(s.id)}"><button type="button" class="tab" data-sheet="${esc(s.id)}" aria-selected="${S.view === "sheet" && S.sheetId === s.id}" title="${esc(s.name)} · drag to reorder"><span class="nm">${esc(s.name)}</span>${gridDirtyCount(s.id) ? `<span class="gdot" title="Unsaved grid edits"></span>` : ""}${red ? `<span class="red" title="${red} open ${red === 1 ? "entry is" : "entries are"} important or past ETA">${red}</span>` : ""}</button></span>`;
   }).join("")}<button type="button" class="tab add" data-act="newsheet" title="New sheet">${ICON.plus}</button>${window.BTDash && window.BTDash.canEdit() ? `<button type="button" class="tab add dadd" data-act="newdash" title="New dashboard">${ICON.plus} Dashboard</button>` : ""}</nav>`;
 }
 function greet() { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; }
@@ -746,7 +746,7 @@ function renderHome(main) {
   });
   items.sort((a, b) => b.st.late - a.st.late || (a.st.imp ? 0 : 1) - (b.st.imp ? 0 : 1) || a.left - b.left);
   const recent = Object.entries(S.rows).map(([id, r]) => ({id, ...r})).filter(r => ids.has(r.sheetId)).sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || "")).slice(0, 6);
-  const panel = (key, title, none, its) => `<section class="tp s-${key}"><h2>${title}</h2>${its.length ? `<ul>${its.slice(0, 8).map(x => `<li><button type="button" class="tpi" data-act="attn" data-row="${esc(x.r.id)}"><b>${esc((x.r.cells || {})[titleCol(x.s)?.id] || "Untitled entry")}</b><span>${esc([(x.r.cells || {})[statusCol(x.s)?.id], x.s.name, x.own === "both" ? "with Fable and Bank" : ""].filter(Boolean).join(", "))}</span></button><span class="tpe ${x.st.breach ? "late" : ""}">${esc(etaText(x.st, x.eta) || "")}${x.st.imp ? `<small>${ICON.flag} Important</small>` : ""}</span>${key === "bank" ? `<button type="button" class="btn" data-act="remind" data-row="${esc(x.r.id)}">Draft reminder</button>` : ""}</li>`).join("")}</ul>${its.length > 8 ? `<p>${its.length - 8} more in the sheets below.</p>` : ""}` : `<p>${none}</p>`}</section>`;
+  const panel = (key, title, none, its) => `<section class="tp s-${key}"><h2><span>${title}</span><small>${its.length}</small></h2>${its.length ? `<ul>${its.slice(0, 8).map(x => `<li><button type="button" class="tpi" data-act="attn" data-row="${esc(x.r.id)}"><b>${esc((x.r.cells || {})[titleCol(x.s)?.id] || "Untitled entry")}</b><span>${esc([(x.r.cells || {})[statusCol(x.s)?.id], x.s.name, x.own === "both" ? "with Fable and Bank" : ""].filter(Boolean).join(", "))}</span></button><span class="tpe ${x.st.breach ? "late" : ""}">${esc(etaText(x.st, x.eta) || "")}${x.st.imp ? `<small>${ICON.flag} Important</small>` : ""}</span>${key === "bank" ? `<button type="button" class="btn" data-act="remind" data-row="${esc(x.r.id)}">Draft reminder</button>` : ""}</li>`).join("")}</ul>${its.length > 8 ? `<p>${its.length - 8} more in the sheets below.</p>` : ""}` : `<p>${none}</p>`}</section>`;
   const max = Math.max(1, ...list.map(s => stat.get(s.id).total));
   main.innerHTML = topbar(`${new Date().toLocaleDateString("en-GB", {weekday: "long", day: "numeric", month: "long"})}`, `<span class="psub">${plural(list.length, "sheet")}, ${all.length} entries in ${tname}</span>`) + `
   <div class="tpanels">${panel("bank", "With Bank", "Nothing with the bank is late or due this week.", items.filter(x => x.own === "bank" || x.own === "both"))}${panel("us", "With Fable", "Nothing with Fable is late or due this week.", items.filter(x => x.own === "us" || x.own === "both"))}</div>
@@ -848,6 +848,8 @@ function rowState(sh, r) {
   return {imp: !!r.imp, breach, late, etaCols};
 }
 const isDoneRow = (sh, r) => { const sc = statusCol(sh); const v = sc && (r.cells || {})[sc.id]; if (!v) return false; const m = STATUS_META.get(String(v).trim().toLowerCase()); return m ? !!(STATUS_CATS[m.cat] || {}).closed : tone(v) === "good"; };
+/* Needs attention: important or past ETA, and not closed */
+const isUrgent = (sh, r, st = rowState(sh, r)) => (st.imp || st.breach) && !isDoneRow(sh, r) && sideOf(sh, r) !== "done";
 const fmtNum = n => Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, "");
 function numVal(sh, colId, r, depth = 0) {
   const c = (sh.columns || []).find(x => x.id === colId); if (!c) return null;
@@ -906,13 +908,16 @@ function cellOut(sh, c, r, st) {
   if (c.id === sh.assigneeCol && c.type !== "calc") { const v = (r.cells || {})[c.id]; return v ? avatarsHTML(v, true) : `<span class="empty-cell">—</span>`; }
   if (c.type === "date" && st && st.breach && st.etaCols.has(c.id)) { const v = (r.cells || {})[c.id]; return `<span class="eta-late">${esc(fmtDateV(v))}<small>ETA crossed</small></span>`; }
   if (c.type === "calc") { const x = calcCell(sh, c, r); if (!x.text) return `<span class="empty-cell">—</span>`; return x.t === "plain" ? esc(x.text) : `<span class="pill t-${x.t}">${esc(x.text)}</span>`; }
-  if (c.id === sh.statusCol) { const m = STATUS_META.get(String((r.cells || {})[c.id] || "").trim().toLowerCase()); return cellHTML(c, (r.cells || {})[c.id]) + (m?.rail ? `<i class="rail" style="--g:${m.rail};--n:${m.n}"></i>` : ""); }
+const raw = (r.cells || {})[c.id];
+  if (c.id === sh.statusCol) { const m = STATUS_META.get(String(raw || "").trim().toLowerCase()); return cellHTML(c, raw).replace(/ t-(warn|info)"/, ' t-neu"') + (m?.rail ? `<i class="rail" style="--g:${m.rail};--n:${m.n}"></i>` : ""); }
+  if (raw && c.id === ownerCols(sh)[0]?.id && c.id !== sh.assigneeCol) { const k = ownerSide(sh, r); if (k !== "noowner") return `<span class="pill own s-${k}">${esc(raw)}</span>`; }
   return cellHTML(c, (r.cells || {})[c.id]);
 }
 
 /* ---------- Filters ---------- */
 try { S.filters = JSON.parse(localStorage.getItem("bcp-filters") || "{}") || {}; } catch (e) { S.filters = {}; }
-S.side = {}; S.nogroup = {};
+S.side = {}; S.nogroup = {}; S.fold = {};
+try { S.fold = JSON.parse(localStorage.getItem("bcp-fold") || "{}") || {}; } catch (e) {}
 try { S.nogroup = JSON.parse(localStorage.getItem("bcp-nogroup") || "{}") || {}; } catch (e) {}
 S.onlyRed = {}; S.noteEdit = null; S.sel = new Set(); S.lastSheet = null;
 const saveFilters = () => { try { localStorage.setItem("bcp-filters", JSON.stringify(S.filters)); } catch (e) {} };
@@ -953,7 +958,7 @@ function filteredRows(sh) {
   const q = S.q.trim().toLowerCase();
   if (q) rows = rows.filter(r => Object.values(r.cells || {}).some(v => String(v).toLowerCase().includes(q)));
   (S.filters[sh.id] || []).forEach(f => { rows = rows.filter(r => matchFilter(sh, f, r)); });
-  if (S.onlyRed[sh.id]) rows = rows.filter(r => { const st = rowState(sh, r); return st.imp || st.breach; });
+  if (S.onlyRed[sh.id]) rows = rows.filter(r => isUrgent(sh, r));
   if (S.side[sh.id]) { const sc = statusCol(sh); rows = rows.filter(r => sideOf(sh, r, sc) === S.side[sh.id]); }
   if (S.sort && S.sort.sheet === sh.id) {
     const {col, dir} = S.sort, c = (sh.columns || []).find(x => x.id === col);
@@ -962,7 +967,7 @@ function filteredRows(sh) {
       return dir * String((a.cells || {})[col] || "").localeCompare(String((b.cells || {})[col] || ""));
     });
   }
-  const rank = new Map(rows.map(r => { const st = rowState(sh, r); return [r.id, st.imp ? 0 : st.breach ? 1 : 2]; }));
+  const rank = new Map(rows.map(r => { const st = rowState(sh, r); return [r.id, !isUrgent(sh, r, st) ? 2 : st.imp ? 0 : 1]; }));
   rows.sort((a, b) => rank.get(a.id) - rank.get(b.id));
   return rows;
 }
@@ -979,7 +984,7 @@ function openFilter(idx, presetCol) {
     if (kind === "in") {
       const counts = new Map(); rowsOf(sh.id).forEach(r => { const v = (r.cells || {})[c.id] || EMPTY; counts.set(v, (counts.get(v) || 0) + 1); });
       const opts = [...new Set([...(c.options || []), ...counts.keys()])]; const sel = new Set(cur.op === "in" ? cur.val || [] : []);
-      return `<div class="field"><span class="lbl">Show entries where ${esc(c.label)} is any of <button type="button" class="stamp" id="f_all">Select all</button></span><div class="fvals">${opts.map(o => `<label class="ck"><input type="checkbox" data-fv="${esc(o)}" ${sel.has(o) ? "checked" : ""}> ${o === EMPTY ? `<i style="color:var(--muted)">${EMPTY}</i>` : `<span class="pill t-${tone(o)}">${esc(o)}</span>`}<span class="n">${counts.get(o) || 0}</span></label>`).join("")}</div></div>`;
+      return `<div class="field"><span class="lbl">Show entries where ${esc(c.label)} is any of <button type="button" class="stamp" id="f_all">Select all</button></span><div class="fvals">${opts.map(o => `<label class="ck"><input type="checkbox" data-fv="${esc(o)}" ${sel.has(o) ? "checked" : ""}> ${o === EMPTY ? `<i style="color:var(--muted)">${EMPTY}</i>` : `<span class="pill t-${c.id === statusCol(sh)?.id ? stageTone(o) : tone(o)}">${esc(o)}</span>`}<span class="n">${counts.get(o) || 0}</span></label>`).join("")}</div></div>`;
     }
     const ops = OPS[kind], op = cur.op && ops.some(o => o[0] === cur.op) ? cur.op : ops[0][0]; cur.op = op;
     const inT = kind === "date" ? "date" : kind === "num" ? "number" : "text";
@@ -1023,21 +1028,14 @@ function openFilter(idx, presetCol) {
     }
   });
 }
+/* Stage tags stay neutral, so yellow / blue / teal always mean who has the entry */
+const stageTone = v => { const t = tone(v); return t === "bad" || t === "good" ? t : "neu"; };
 function cellHTML(c, v) {
   if (v == null || v === "") return `<span class="empty-cell">—</span>`;
   if (c.type === "select") { const m = STATUS_META.get(String(v).trim().toLowerCase()); return `<span class="pill t-${tone(v)}" title="${esc(v)}${m ? `${m.i ? ` · stage ${m.i} of ${m.n}` : ""} · ${esc((STATUS_CATS[m.cat] || {}).label || "")}` : ""}">${esc(v)}</span>`; }
   if (c.type === "date") return esc(fmtDateV(v));
   if (c.type === "long") return `<div class="clamp">${esc(v)}</div>`;
   return `<div class="clamp">${esc(v)}</div>`;
-}
-function boardCols(sh, rows, sc) {
-  const val = r => String((r.cells || {})[sc?.id] || "").trim();
-  if (sh.statusCol) {
-    const cat = r => val(r) ? STATUS_META.get(val(r).toLowerCase())?.cat || "progress" : "none", used = new Set(statusesOf(tid(sh)).map(x => x.cat));
-    const L = {plan: "Planning", progress: "In progress", client: "Bank / client stage", blocked: "Blocked", hold: "On hold", done: "Done", cancelled: "Cancelled", none: "No status"};
-    return Object.entries(L).map(([k, label]) => ({label, rows: rows.filter(r => cat(r) === k), keep: used.has(k) && !["hold", "cancelled"].includes(k)})).filter(g => g.keep || g.rows.length);
-  }
-  return [...new Set([...(sc?.options || []), ...rows.map(val)])].filter(Boolean).concat("").map(v => ({label: v || "No status", rows: rows.filter(r => val(r) === v), keep: !!v})).filter(g => g.keep || g.rows.length);
 }
 function renderSheet(main) {
   const sh = {id: S.sheetId, ...S.sheets[S.sheetId]}, cols = sh.columns || [];
@@ -1050,7 +1048,7 @@ function renderSheet(main) {
     return st.length ? ` style="${st.join(";")}"` : ""; };
   const ccls = c => { const cf = vp.colfmt[c.id] || {}; return `${cf.wrap ? "wrap-" + cf.wrap : ""} ${cf.color && TINTS[cf.color] ? "ctint" : ""} al-${cf.align || F.align}`; };
   const all = rowsOf(sh.id), rows = filteredRows(sh);
-  const layout = (S.layout[sh.id] === "grid" || (S.layout[sh.id] === "board" && !statusCol(sh)) ? "table" : S.layout[sh.id]) || (matchMedia("(max-width:640px)").matches || (cols.length <= 5 && cols.some(c => c.type === "long")) ? "cards" : "table");
+  const layout = (["grid", "board"].includes(S.layout[sh.id]) ? "table" : S.layout[sh.id]) || (matchMedia("(max-width:640px)").matches || (cols.length <= 5 && cols.some(c => c.type === "long")) ? "cards" : "table");
   const flist = S.filters[sh.id] || [], fActive = flist.length > 0 || !!S.onlyRed[sh.id] || !!S.side[sh.id];
   const states = new Map(all.map(r => [r.id, rowState(sh, r)]));
   const breached = all.filter(r => states.get(r.id).breach), imps = all.filter(r => r.imp);
@@ -1059,60 +1057,58 @@ function renderSheet(main) {
   const tc = titleCol(sh), sc = statusCol(sh);
   const cnt = {}, lateBy = {}; const hasSide = !!sc || ownerCols(sh).length > 0; if (hasSide) all.forEach(r => { const k = sideOf(sh, r, sc); cnt[k] = (cnt[k] || 0) + 1; if (states.get(r.id).breach) lateBy[k] = (lateBy[k] || 0) + 1; });
   const sideKeys = Object.keys(SIDES).filter(k => cnt[k] || S.side[sh.id] === k), canGroup = (!!sh.statusCol || ownerCols(sh).length > 0) && sideKeys.length > 0, grouped = canGroup && !S.nogroup[sh.id];
+  const groups = grouped ? sideKeys.map(k => [k, rows.filter(r => sideOf(sh, r, sc) === k)]).filter(g => g[1].length) : [["", rows]];
+  // Closed is folded until opened; a search or filter always shows every match
+  const folded = k => grouped && groups.length > 1 && !S.q && !fActive && (S.fold[sh.id]?.[k] ?? k === "done"), shown = groups.filter(g => !folded(g[0])).flatMap(g => g[1]);
   let body;
   if (!all.length && layout === "cards") body = `<div class="emptystate"><h3>This sheet is ready for its first entry</h3><p>${cols.length} columns set up: ${esc(cols.map(c => c.label).join(", "))}.</p><div class="row2" style="justify-content:center;flex:none"><button class="btn primary" type="button" data-act="add" style="flex:none">${ICON.plus} Add the first entry</button><button class="btn" type="button" data-act="paste" style="flex:none">Paste rows from Excel</button></div></div>`;
   else if (!rows.length && all.length) body = `<div class="emptystate"><h3>Nothing matches</h3><p>Try a different search or clear the filters.</p><button class="btn" type="button" data-act="clear">Clear search &amp; filters</button></div>`;
-  else if (layout === "cards") body = `<div class="cardbar"><button type="button" class="btn ghost" data-act="cardset" title="Choose the column used as each card's heading">Card heading: <b>${esc(tc?.label || "—")}</b>${sh.titleCol ? "" : " <span class=\"hint\">(automatic)</span>"} ▾</button></div><div class="cards">${rows.map(r => {
-      const c = r.cells || {}, st = states.get(r.id), rest = vcols.filter(x => x !== tc && x !== sc && c[x.id]);
+  else if (layout === "cards") body = `<div class="cards">${rows.map(r => {
+      const c = r.cells || {}, st = {...states.get(r.id)}; st.imp = st.imp && !isDoneRow(sh, r); const rest = vcols.filter(x => x !== tc && x !== sc && c[x.id]);
       const sv = sc && c[sc.id], sm = sv ? STATUS_META.get(String(sv).trim().toLowerCase()) : null, cat = sm ? (STATUS_CATS[sm.cat] || {}) : null;
-      const ac = (sh.columns || []).find(x => x.id === sh.assigneeCol);
-      const pills = (st.imp ? `<span class="pill t-bad">Important</span>` : "") + cols.filter(x => x.type === "select" && x !== sc && x !== ac && c[x.id]).slice(0, 3).map(x => `<span class="pill t-${tone(c[x.id])}" title="${esc(x.label)}">${esc(c[x.id])}</span>`).join("");
+      const ac = (sh.columns || []).find(x => x.id === sh.assigneeCol), oc = ownerCols(sh)[0], ow = oc && c[oc.id] ? ownerSide(sh, r) : "noowner";
+      const pills = (st.imp ? `<span class="pill t-bad">Important</span>` : "") + cols.filter(x => x.type === "select" && x !== sc && x !== ac && c[x.id]).slice(0, 3).map(x => `<span class="pill ${x === oc && ow !== "noowner" ? `own s-${ow}` : `t-${tone(c[x.id])}`}" title="${esc(x.label)}">${esc(c[x.id])}</span>`).join("");
       const calcs = cols.filter(x => x.type === "calc" && x.calc?.kind !== "serial").map(x => { const v = calcCell(sh, x, r); return v.text ? `<span class="pill t-${v.t === "plain" ? "neu" : v.t}" title="${esc(x.label)}">${esc(v.text)}</span>` : ""; }).join("");
       const fields = (Array.isArray(sh.cardFields) ? sh.cardFields.map(id => vcols.find(x => x.id === id)).filter(x => x && x !== tc && c[x.id] && x.type !== "calc") : rest.filter(x => x.type !== "select" && x !== ac).slice(0, 3));
-      const stage = sv ? `<div class="cstage"><span class="pill t-${tone(sv)}">${esc(sv)}</span>${sm && sm.i ? `<span class="cstage-n">Stage ${sm.i} of ${sm.n}</span>` : ""}</div>${sm?.rail ? `<i class="rail" title="${esc(cat?.label || "")}" style="--g:${sm.rail};--n:${sm.n}"></i>` : ""}` : "";
+      const stage = sv ? `<div class="cstage"><span class="pill t-${stageTone(sv)}">${esc(sv)}</span>${sm && sm.i ? `<span class="cstage-n">Stage ${sm.i} of ${sm.n}</span>` : ""}</div>${sm?.rail ? `<i class="rail" title="${esc(cat?.label || "")}" style="--g:${sm.rail};--n:${sm.n}"></i>` : ""}` : "";
       return `<button class="card ${st.imp ? "imp" : ""} ${st.breach ? "breach" : ""}" style="--cat:var(--${(cat?.tone || (sv ? tone(sv) : "line")) === "line" ? "line" : (cat?.tone || tone(sv))})" type="button" data-open="${esc(r.id)}"><h3>${esc(c[tc?.id] || "Untitled entry")}</h3>${stage}${pills ? `<div class="meta">${pills}</div>` : ""}${fields.length ? `<dl>${fields.map(x => `<div><dt>${esc(x.label)}</dt><dd>${x.type === "date" ? esc(fmtDate(c[x.id])) : `<div class="clamp">${esc(c[x.id])}</div>`}</dd></div>`).join("")}</dl>` : ""}<div class="cfoot">${ac && c[ac.id] ? avatarsHTML(c[ac.id]) : ""}${calcs}<span class="when">${esc(ago(r.updatedAt))}</span></div></button>`;
     }).join("")}</div>`;
-  else if (layout === "board") body = `<div class="board">${boardCols(sh, rows, sc).map(g => `<section class="bcol"><h2>${esc(g.label)} <span>${g.rows.length}</span></h2>${g.rows.map(r => { const c = r.cells || {}, st = states.get(r.id), sv = sc && c[sc.id];
-      const e = etaText(st, etaOf(sh, r)), done = isDoneRow(sh, r);
-      return `<button type="button" class="bcard s-${sideOf(sh, r, sc)}" data-open="${esc(r.id)}"><b>${esc(c[tc?.id] || "Untitled entry")}</b>${sv ? `<span>${esc(sv)}</span>` : ""}<span class="bf">${sh.assigneeCol && c[sh.assigneeCol] ? avatarsHTML(c[sh.assigneeCol]) : ""}${st.imp ? `<em>${ICON.flag}</em>` : ""}${e && !done ? `<em class="${st.breach ? "late" : ""}">${esc(e)}</em>` : ""}</span></button>`; }).join("") || `<p class="hint">No entries</p>`}</section>`).join("")}</div>`;
-  else body = `<div class="tablewrap" data-grid="${F.grid}" data-stripe="${F.stripe ? 1 : 0}" data-head="${F.head}" data-wrap="${F.lines}" data-freeze="${F.freeze ? 1 : 0}" data-valign="${F.valign}" data-hcase="${F.hcase}" data-pad="${F.pad}" data-pill="${F.pill}" data-boldfirst="${F.boldFirst ? 1 : 0}" data-hover="${F.hover ? 1 : 0}" data-border="${F.border}" style="--tfs:${({s: 13, m: 14, l: 16})[F.size] || 14}px;--rowh:${F.rowh}px;--lines:${F.lines === "all" ? 999 : F.lines}"><table><thead><tr><th class="c-flag" title="Select · flag · open"><span class="rowacts"><input type="checkbox" class="rowck" id="ckAll" aria-label="Select all shown rows" ${rows.length && rows.every(r => S.sel.has(r.id)) ? "checked" : ""}>${ICON.flag}</span></th>${vcols.map(c => { const s = S.sort && S.sort.sheet === sh.id && S.sort.col === c.id ? (S.sort.dir > 0 ? " ↑" : " ↓") : ""; const hasF = flist.some(f => f.col === c.id); return `<th draggable="true" data-dragcol="${esc(c.id)}"${wst(c, true)}><button type="button" class="colh" data-colmenu="${esc(c.id)}" title="${esc(c.type === "calc" ? calcDesc(sh, c) : "Rename, sort, filter, move")}">${esc(c.label)}${c.type === "calc" ? ' <span class="fx">fx</span>' : ""}${c.id === sh.remarkCol ? ' <span class="fx" title="Remark column">✎</span>' : ""}${c.id === sh.assigneeCol ? ' <span class="fx" title="Assignee column">@</span>' : ""}${c.id === sh.statusCol ? ' <span class="fx" title="Status workflow column">◉</span>' : ""}${c.id === sh.titleCol ? ' <span class="fx" title="Card heading column">H</span>' : ""}${c.id === sh.ownerCol && sh.assigneeCol ? ' <span class="fx" title="Filled from assignee">auto</span>' : ""}${hasF ? ` <span class="fx" style="color:var(--warn)">F</span>` : ""}${s}<span class="chev">▾</span></button><span class="rsz" data-rsz="${esc(c.id)}" title="Drag to resize · double-click to reset"></span></th>`; }).join("")}<th class="addcol"><button type="button" data-act="addcolq" title="Add a column">${ICON.plus} Column</button></th></tr></thead>
-      <tbody>${(grouped ? sideKeys.map(k => [k, rows.filter(r => sideOf(sh, r, sc) === k)]).filter(g => g[1].length) : [["", rows]]).map(([gk, grows]) => (gk ? `<tr class="grp"><td colspan="${vcols.length + 2}"><div><i class="s-${gk}"></i>${esc(SIDES[gk].label)} <span>${grows.length}</span></div></td></tr>` : "") + grows.map(r => { const st = states.get(r.id); return `<tr tabindex="0" class="${st.imp ? "imp" : ""} ${st.breach ? "breach" : ""} ${S.sel.has(r.id) ? "sel" : ""}" data-row="${esc(r.id)}" id="row-${esc(r.id)}"><td class="c-flag"><span class="rowacts"><input type="checkbox" class="rowck" data-selrow="${esc(r.id)}" aria-label="Select row" ${S.sel.has(r.id) ? "checked" : ""}><button type="button" class="flag" data-imp="${esc(r.id)}" aria-pressed="${st.imp}" title="${st.imp ? "Remove important mark" : "Mark as important"}">${ICON.flag}</button><button type="button" class="flag open" data-open="${esc(r.id)}" title="Open full entry">${ICON.expand}</button></span></td>${vcols.map(c => `<td class="c-${c.type} ${ccls(c)} ${c.type === "calc" ? "" : "editable"} ${c.id === sh.remarkCol ? "rmk" : ""}" data-cell="${esc(c.id)}"${wst(c)} title="${c.type === "calc" ? esc("Calculated: " + calcDesc(sh, c)) : c.id === sh.remarkCol ? "Click to add an update" : "Click to edit"}">${c.id === sh.remarkCol && AI_ON && (r.cells || {})[c.id] ? `<button type="button" class="rmk-ai" data-rmksum title="AI summary">${ICON.spark}</button>` : ""}${cellOut(sh, c, r, st)}</td>`).join("")}<td></td></tr>`; }).join("")).join("")}<tr class="addrow"><td colspan="${vcols.length + 2}"><button type="button" data-act="addrow">${ICON.plus} Add row</button>${vp.hidden.length ? `<button type="button" data-act="fmt" class="hidnote">${vp.hidden.length} hidden column${vp.hidden.length === 1 ? "" : "s"} · show</button>` : ""}</td></tr></tbody></table></div>`;
+  else body = `<div class="tablewrap" data-grid="${F.grid}" data-stripe="${F.stripe ? 1 : 0}" data-head="${F.head}" data-wrap="${F.lines}" data-freeze="${F.freeze ? 1 : 0}" data-valign="${F.valign}" data-hcase="${F.hcase}" data-pad="${F.pad}" data-pill="${F.pill}" data-boldfirst="${F.boldFirst ? 1 : 0}" data-hover="${F.hover ? 1 : 0}" data-border="${F.border}" style="--tfs:${({s: 13, m: 14, l: 16})[F.size] || 14}px;--rowh:${F.rowh}px;--lines:${F.lines === "all" ? 999 : F.lines}"><table><thead><tr><th class="c-flag" title="Select · flag · open"><span class="rowacts"><input type="checkbox" class="rowck" id="ckAll" aria-label="Select all shown rows" ${shown.length && shown.every(r => S.sel.has(r.id)) ? "checked" : ""}>${ICON.flag}</span></th>${vcols.map(c => { const s = S.sort && S.sort.sheet === sh.id && S.sort.col === c.id ? (S.sort.dir > 0 ? " ↑" : " ↓") : ""; const hasF = flist.some(f => f.col === c.id); return `<th draggable="true" data-dragcol="${esc(c.id)}"${wst(c, true)}><button type="button" class="colh" data-colmenu="${esc(c.id)}" title="${esc([c.type === "calc" ? calcDesc(sh, c) : "", c.id === sh.titleCol ? "Card heading" : "", c.id === sh.statusCol ? "Status workflow column" : "", c.id === sh.assigneeCol ? "Assignee column" : "", c.id === sh.remarkCol ? "Remark column" : "", hasF ? "Filtered" : "", "Click to rename, sort, filter or move"].filter(Boolean).join(". "))}">${esc(c.label)}${c.type === "calc" ? ' <span class="fx">auto</span>' : ""}${c.id === sh.ownerCol && sh.assigneeCol ? ' <span class="fx" title="Filled from assignee">auto</span>' : ""}${hasF ? ` <span class="hasf" aria-label="Filtered">${ICON.filter}</span>` : ""}${s}<span class="chev">▾</span></button><span class="rsz" data-rsz="${esc(c.id)}" title="Drag to resize · double-click to reset"></span></th>`; }).join("")}<th class="addcol"><button type="button" data-act="addcolq" title="Add a column">${ICON.plus} Column</button></th></tr></thead>
+      <tbody>${groups.map(([gk, grows]) => (gk ? `<tr class="grp"><td colspan="${vcols.length + 2}"><button type="button" data-act="fold" data-v="${gk}" aria-expanded="${!folded(gk)}">${ICON.down}<i class="s-${gk}"></i>${esc(SIDES[gk].label)} <span>${grows.length}</span></button></td></tr>` : "") + (folded(gk) ? [] : grows).map(r => { const st = states.get(r.id); const u = isUrgent(sh, r, st); return `<tr tabindex="0" class="${st.imp && u ? "imp" : ""} ${st.breach && u ? "breach" : ""} ${S.sel.has(r.id) ? "sel" : ""}" data-row="${esc(r.id)}" id="row-${esc(r.id)}"><td class="c-flag"><span class="rowacts"><input type="checkbox" class="rowck" data-selrow="${esc(r.id)}" aria-label="Select row" ${S.sel.has(r.id) ? "checked" : ""}><button type="button" class="flag" data-imp="${esc(r.id)}" aria-pressed="${st.imp}" title="${st.imp ? "Remove important mark" : "Mark as important"}">${ICON.flag}</button><button type="button" class="flag open" data-open="${esc(r.id)}" title="Open full entry">${ICON.expand}</button></span></td>${vcols.map(c => `<td class="c-${c.type} ${ccls(c)} ${c.type === "calc" ? "" : "editable"} ${c.id === sh.remarkCol ? "rmk" : ""}" data-cell="${esc(c.id)}"${c === tc ? " data-title" : ""}${wst(c)} title="${c.type === "calc" ? esc("Calculated: " + calcDesc(sh, c)) : c.id === sh.remarkCol ? "Click to add an update" : "Click to edit"}">${c.id === sh.remarkCol && AI_ON && (r.cells || {})[c.id] ? `<button type="button" class="rmk-ai" data-rmksum title="AI summary">${ICON.spark}</button>` : ""}${cellOut(sh, c, r, st)}</td>`).join("")}<td></td></tr>`; }).join("")).join("")}<tr class="addrow"><td colspan="${vcols.length + 2}"><button type="button" data-act="addrow">${ICON.plus} Add row</button>${vp.hidden.length ? `<button type="button" data-act="fmt" class="hidnote">${vp.hidden.length} hidden column${vp.hidden.length === 1 ? "" : "s"} · show</button>` : ""}</td></tr></tbody></table></div>`;
 
   const noteHTML = S.noteEdit === sh.id
     ? `<div class="note-edit"><textarea class="inp" id="noteTa" rows="3" placeholder="Add context for this sheet: scope, a reminder, a dependency…">${esc(sh.note || "")}</textarea><div class="acts"><button class="btn primary" type="button" data-act="notesave">Save note</button><button class="btn ghost" type="button" data-act="notecancel">Cancel</button>${sh.note ? `<span class="sp" style="flex:1"></span><button class="btn ghost" type="button" data-act="noteclear" style="color:var(--bad)">Remove note</button>` : ""}</div></div>`
     : sh.note ? `<div class="note"><b>Note</b><span class="txt">${esc(sh.note)}</span><button class="stamp" type="button" data-act="noteedit">${ICON.edit} Edit</button></div>`
     : "";
-  const noteBtn = S.noteEdit !== sh.id && !sh.note ? `<button class="addnote" type="button" data-act="noteedit">${ICON.plus} Add a note</button>` : "";
-  const sidesHTML = hasSide && all.length ? `<div class="sides" role="group" aria-label="Show entries by who they are with">${sideKeys.map(k => `<button type="button" class="sidebtn s-${k}" data-act="side" data-v="${k}" aria-pressed="${S.side[sh.id] === k}" style="flex-grow:${cnt[k] || 1}"><b>${cnt[k] || 0}</b><span>${SIDES[k].label}${lateBy[k] ? `<small>${lateBy[k]} past ETA</small>` : ""}</span></button>`).join("")}</div>` : "";
+  const sidesHTML = hasSide && all.length ? `<div class="sides" role="group" aria-label="Show entries by who they are with">${sideKeys.map(k => `<button type="button" class="sidebtn s-${k}" data-act="side" data-v="${k}" aria-pressed="${S.side[sh.id] === k}" style="flex-grow:${cnt[k] || 1}"><b>${cnt[k] || 0}</b><span>${SIDES[k].label}${lateBy[k] ? `<small>${lateBy[k]} late</small>` : ""}</span></button>`).join("")}</div>` : "";
   const ownHint = cnt.noowner && !VIEWONLY && !window.BT_COLLAB ? `<div class="ownhint"><span>${cnt.noowner === 1 ? "1 entry has" : `${cnt.noowner} entries have`} no owner, so ${cnt.noowner === 1 ? "it can't" : "they can't"} be shown under Bank or Fable.</span><button type="button" class="btn" data-act="${sh.assigneeCol && sh.ownerCol ? "people" : "assignset"}">${sh.assigneeCol && sh.ownerCol ? "Set people &amp; owners" : "Set assignee &amp; owner"}</button></div>` : "";
-  const alertHTML = breached.length ? `<div class="alert" role="alert"><span class="ic">!</span><div class="msg"><b>${breached.length} ${breached.length === 1 ? "entry has" : "entries have"} crossed the ETA</b><span>Oldest is ${plural(maxLate, "day")} past its ETA.</span></div>
-      <button class="btn ${S.onlyRed[sh.id] ? "on" : ""}" type="button" data-act="onlyred">${S.onlyRed[sh.id] ? "Show all entries" : "Show only these"}</button>
-      ${unflagged.length ? `<button class="btn" type="button" data-act="markred">${ICON.flag} Mark ${unflagged.length === breached.length ? "all" : unflagged.length} as important</button>` : ""}</div>` : "";
+  const urgent = all.filter(r => isUrgent(sh, r, states.get(r.id))).length, red = S.onlyRed[sh.id], sideOn = S.side[sh.id];
+  const urgHTML = urgent || red ? `<button class="btn urg" type="button" data-act="onlyred" aria-pressed="${!!red}" title="Open entries that are important or past ETA${breached.length ? `. ${breached.length} past ETA, the oldest by ${plural(maxLate, "day")}` : ""}">${ICON.flag}<span class="bl">Urgent</span> <span class="n">${urgent}</span></button>` : "";
+  const chip = (label, attrs, x) => `<span class="fchip"><button type="button" ${attrs}>${label}</button><button type="button" class="x" ${x} aria-label="Remove filter">✕</button></span>`;
+  const filterRow = (S.q || fActive) && all.length ? `<div class="fbar">${sideOn ? chip(esc(SIDES[sideOn].label), `data-act="side" data-v="${sideOn}" title="Remove this filter"`, `data-act="side" data-v="${sideOn}"`) : ""}${red ? chip("Urgent", `data-act="onlyred" title="Remove this filter"`, `data-act="onlyred"`) : ""}${flist.map((f, i) => chip(esc(filterLabel(sh, f)), `data-fedit="${i}" title="Edit filter: ${esc(filterLabel(sh, f))}"`, `data-fdel="${i}"`)).join("")}<span class="shown" role="status">Showing ${rows.length} of ${all.length}</span><button class="stamp" type="button" data-act="clear">Clear all</button>${red && unflagged.length ? `<button class="stamp" type="button" data-act="markred">Mark ${unflagged.length} late ${unflagged.length === 1 ? "entry" : "entries"} as important</button>` : ""}</div>` : "";
 
-  main.innerHTML = topbar(esc(sh.name), `<span class="psub">${all.length === 1 ? "1 entry" : `${all.length} entries`}</span>${noteBtn}`) + `
+  main.innerHTML = topbar(esc(sh.name), `<span class="psub">${all.length === 1 ? "1 entry" : `${all.length} entries`}</span>${sidesHTML}`) + `
   ${noteHTML}
-  ${sidesHTML}
   ${ownHint}
-  ${alertHTML}
   <div class="toolbar">
     <label class="search">${ICON.search}<input id="q" type="search" placeholder="Search ${esc(sh.name)}…" value="${esc(S.q)}" aria-label="Search entries"></label>
-    <div class="seg" role="group" aria-label="Layout"><button type="button" data-layout="table" aria-pressed="${layout === "table"}">Table</button><button type="button" data-layout="cards" aria-pressed="${layout === "cards"}">Cards</button>${sc ? `<button type="button" data-layout="board" aria-pressed="${layout === "board"}">Board</button>` : ""}</div>
+    <div class="seg" role="group" aria-label="Layout"><button type="button" data-layout="table" aria-pressed="${layout === "table"}">Table</button><button type="button" data-layout="cards" aria-pressed="${layout === "cards"}">Cards</button></div>
+    ${urgHTML}
     <button class="btn" type="button" data-act="filter">${ICON.filter}<span class="bl">Filter</span>${flist.length ? ` <span class="badge">${flist.length}</span>` : ""}</button>
     <button class="btn" type="button" data-act="fmt" title="Table format: gridlines, row height, hidden columns" aria-label="Table format">${ICON.format}<span class="bl">Format</span>${vp.hidden.length ? ` <span class="badge">${vp.hidden.length}</span>` : ""}</button>
     ${canGroup && layout === "table" ? `<button class="btn" type="button" data-act="group" aria-pressed="${grouped}" title="Group rows by who they are with">${ICON.side}<span class="bl">Group</span></button>` : ""}
     <button class="btn primary" type="button" data-act="add">${ICON.plus} Add entry <span class="kbd">N</span></button>
-    <div class="menu"><button class="btn ghost" type="button" data-act="sheetmenu" aria-haspopup="true" aria-label="Sheet settings" title="Sheet settings">${ICON.dots}<span class="bl">Sheet settings</span></button><div class="menu-pop wide" id="sheetMenu" hidden>
-      <div class="mg"><b>Entries</b><button type="button" data-act="paste">Paste rows from Excel…</button><button type="button" data-act="xlupdate">Upload edited Excel…</button><button type="button" data-act="exportone">Download this sheet</button></div>
+    <div class="menu"><button class="btn ghost" type="button" data-act="sheetmenu" aria-haspopup="true" aria-label="Sheet settings" title="Sheet settings">${ICON.dots}<span class="bl">Settings</span></button><div class="menu-pop wide" id="sheetMenu" hidden>
+      <div class="mg"><b>Entries</b><button type="button" data-act="paste">Paste rows from Excel…</button><button type="button" data-act="xlupdate">Upload edited Excel…</button><button type="button" data-act="exportone">Download this sheet</button>${unflagged.length ? `<button type="button" data-act="markred">Mark ${unflagged.length} late as important</button>` : ""}</div>
       <div class="mg"><b>Columns</b><button type="button" data-act="addcol">Add a column</button><button type="button" data-act="addaging">Add an aging column</button><button type="button" data-act="statusset">Status column…</button><button type="button" data-act="assignset">Assignee & owner…</button><button type="button" data-act="remarkset">Remark column…</button><button type="button" data-act="cardset">Card heading & fields…</button></div>
       <div class="mg"><b>This sheet</b><button type="button" data-act="editsheet">Rename sheet / edit columns</button><button type="button" data-act="noteedit">${sh.note ? "Edit note" : "Add a note"}</button><button type="button" data-act="share">Share sheets…</button><button type="button" data-act="dupsheet">Duplicate sheet structure</button><button type="button" data-act="splitsec">Split into sections (by headings)</button><button type="button" class="red" data-act="delsheet">Delete sheet…</button></div>
       <div class="mg"><b>Whole project</b><button type="button" data-act="workflow">Status workflow…</button><button type="button" data-act="people">People & owners…</button><button type="button" data-act="holidays">Holiday calendar…</button></div></div></div>
   </div>
-  ${flist.length ? `<div class="fbar">${flist.map((f, i) => `<span class="fchip"><button type="button" data-fedit="${i}" title="Edit filter">${esc(filterLabel(sh, f))}</button><button type="button" class="x" data-fdel="${i}" aria-label="Remove filter">✕</button></span>`).join("")}<button class="stamp" type="button" data-act="filter">+ Add filter</button></div>` : ""}
-  ${(S.q || fActive) && all.length ? `<div class="banner">Showing ${rows.length} of ${all.length} entries. <button class="stamp" type="button" data-act="clear">Clear search &amp; filters</button></div>` : ""}
+  ${filterRow}
   ${body}`;
   [...S.sel].forEach(id => { if (S.rows[id]?.sheetId !== sh.id) S.sel.delete(id); });
   if (S.sel.size) main.insertAdjacentHTML("beforeend", `<div class="bulkbar" role="toolbar" aria-label="Bulk actions"><b>${S.sel.size} selected</b><button type="button" data-act="bulkset">Set a field…</button><button type="button" data-act="bulkimp">Mark important</button><button type="button" data-act="bulkunimp">Remove important</button><button type="button" class="danger" data-act="bulkdel">Delete</button><button type="button" data-act="bulkclear" aria-label="Clear selection">✕</button></div>`);
-  $("#ckAll")?.addEventListener("change", e => { rows.forEach(r => e.target.checked ? S.sel.add(r.id) : S.sel.delete(r.id)); render(); });
+  $("#ckAll")?.addEventListener("change", e => { shown.forEach(r => e.target.checked ? S.sel.add(r.id) : S.sel.delete(r.id)); render(); });
   const q = $("#q");
   q.addEventListener("input", () => { S.q = q.value; const pos = q.selectionStart; render(); const n = $("#q"); n.focus(); n.setSelectionRange(pos, pos); });
   const ta = $("#noteTa"); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); ta.addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveNote(); } if (e.key === "Escape") { e.stopPropagation(); S.noteEdit = null; render(); } }); }
@@ -1332,7 +1328,7 @@ function openWorkflow() {
   };
   openDialog({
     eyebrow: t.name, title: "Status workflow", saveLabel: "Save workflow",
-    body: () => `<p class="hint" style="margin:0">These stages are the choices in the Status column of every sheet in <b>${esc(t.name)}</b> that uses one. Order = stage order. The category sets the colour, and Done / Cancelled count as closed, which stops aging and ETA alerts. Renaming a stage updates the entries that use it.</p>
+    body: () => `<p class="hint" style="margin:0">These stages are the choices in the Status column of every sheet in <b>${esc(t.name)}</b> that uses one. Order = stage order. The category decides which entries count as Blocked, On hold or Closed. Closed entries stop aging and ETA alerts; all others are grouped by owner. Renaming a stage updates the entries that use it.</p>
       <div class="wflist" id="wf_list"></div>
       <div class="row2" style="flex:none"><input class="inp" id="wf_new" placeholder="Add a stage, e.g. SIT Testing WIP" style="flex:2"><select class="inp" id="wf_newcat" style="flex:1">${Object.entries(STATUS_CATS).map(([k, c]) => `<option value="${k}" ${k === "progress" ? "selected" : ""}>${c.label}</option>`).join("")}</select><button class="btn primary" type="button" id="wf_add" style="flex:none">Add</button></div>
       <button class="btn ghost" type="button" id="wf_std" style="align-self:flex-start">Reset to the standard list</button>`,
@@ -2233,7 +2229,7 @@ function renderGrid(sh, rows, cols) {
   let ri = 0;
   const body = rows.map(r => { const st = rowState(sh, r); const tr = `<tr class="${st.imp ? "imp" : ""} ${st.breach ? "breach" : ""} ${S.sel.has(r.id) ? "sel" : ""}"><td class="rn"><input type="checkbox" class="rowck" data-selrow="${esc(r.id)}" aria-label="Select row" ${S.sel.has(r.id) ? "checked" : ""}><span>${ri + 1}</span></td>${cols.map((c, ci) => cell(null, r, c, ri, ci)).join("")}</tr>`; ri++; return tr; }).join("")
     + [...N.map((n, k) => k), N.length].map(k => { const tr = `<tr class="gnew"><td class="rn"><span>${k === N.length ? "+" : "new"}</span></td>${cols.map((c, ci) => cell(k, null, c, ri, ci)).join("")}</tr>`; ri++; return tr; }).join("");
-  return `<div class="gridbar" id="gridbar">${gridBarHTML(sh.id)}</div><div class="tablewrap xlwrap">${lists}<table class="xl"><thead><tr><th class="rn"></th>${cols.map((c, i) => `<th class="g-${c.type}" title="${esc(c.label)}"><span class="L">${colLetter(i)}</span>${esc(c.label)}${c.type === "calc" ? ' <span class="fx">fx</span>' : ""}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
+  return `<div class="gridbar" id="gridbar">${gridBarHTML(sh.id)}</div><div class="tablewrap xlwrap">${lists}<table class="xl"><thead><tr><th class="rn"></th>${cols.map((c, i) => `<th class="g-${c.type}" title="${esc(c.label)}"><span class="L">${colLetter(i)}</span>${esc(c.label)}${c.type === "calc" ? ' <span class="fx">auto</span>' : ""}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 function gSet(sid, key, c, raw) {
   const v = gNorm(c, raw);
@@ -2434,7 +2430,7 @@ document.addEventListener("dragstart", e => { if (e.target.closest?.(".rsz") || 
 /* add a row right in the table */
 async function addRowInline() {
   const sid = S.sheetId, sh = S.sheets[sid]; if (!sh) return;
-  if (["cards", "board"].includes(S.layout[sid] || "")) { openDrawer(sid, null); return; }
+  if (S.layout[sid] === "cards") { openDrawer(sid, null); return; }
   const cols = sh.columns || [], cells = {};
   cols.forEach(c => { if (c.type === "number" && /^(sr|sl|s\.?no|#|no)/i.test(c.label)) cells[c.id] = String(rowsOf(sid).reduce((m, r) => Math.max(m, +(r.cells || {})[c.id] || 0), 0) + 1); });
   const id = uid("r"), order = rowsOf(sid).reduce((m, r) => Math.max(m, r.order || 0), 0) + 1;
@@ -2707,7 +2703,7 @@ let DLG = null;
 function openDialog(o) {
   DLG = o;
   $("#dEyebrow").textContent = o.eyebrow || ""; $("#dTitle").textContent = o.title || "";
-  $("#dSave").textContent = o.saveLabel || "Save";
+  $("#dSave").textContent = o.saveLabel || "Save"; $("#dCancel").hidden = /^(Done|Close)$/.test(o.saveLabel || "") && !o.onCancel; // nothing to cancel
   const del = $("#dDelete"); del.hidden = !o.onDelete; del.classList.remove("armed"); del.textContent = o.deleteLabel || "Delete";
   $("#dBody").innerHTML = o.body(); o.mount && o.mount($("#dBody"));
   $("#dlg").hidden = false;
@@ -2966,6 +2962,19 @@ async function exportXlsx(ids, mode, dx = []) {
   catch (e) { if (e.code !== "declined") toast("Couldn't save the file (" + (e.code || "error") + ")"); return e.code === "declined"; }
 }
 
+/* Tabs that don't fit: fade the edge and offer an "All" menu */
+function paintTabs() {
+  const n = $(".topbar .tabs"), m = $(".tabsmore"); if (!n || !m) return;
+  m.hidden = true;
+  const last = [...n.querySelectorAll(".tab:not(.add)")].pop(), fits = !last || last.getBoundingClientRect().right - n.getBoundingClientRect().left + n.scrollLeft <= n.clientWidth + 2, over = n.scrollWidth > n.clientWidth + 2; m.hidden = fits;
+  const edge = () => { n.dataset.l = n.scrollLeft > 4 ? 1 : 0; n.dataset.r = n.scrollLeft + n.clientWidth < n.scrollWidth - 4 ? 1 : 0; };
+  const at = n.querySelector('.tab[aria-selected="true"]'); if (over && at) { const a = at.getBoundingClientRect(), b = n.getBoundingClientRect(); if (a.right > b.right - 28) n.scrollLeft += a.right - b.right + 36; else if (a.left < b.left + 28) n.scrollLeft -= b.left - a.left + 36; }
+  n.onscroll = edge; n.onwheel = e => { if (over && !e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { n.scrollLeft += e.deltaY; e.preventDefault(); } }; edge();
+}
+addEventListener("resize", () => paintTabs());
+new MutationObserver(() => paintTabs()).observe($(".main"), {childList: true}); document.fonts?.ready.then(() => paintTabs());
+/* Keep an opened menu inside the window */
+function fitMenu(p) { if (p.hidden) return; p.style.maxHeight = ""; const t = p.getBoundingClientRect().top; p.style.maxHeight = Math.max(200, innerHeight - t - 12) + "px"; }
 /* ---------- Global events ---------- */
 // Menus: one open at a time; picking something, clicking elsewhere or Esc closes them
 const closeMenus = keep => document.querySelectorAll(".main .menu-pop").forEach(p => { if (p !== keep) p.hidden = true; });
@@ -2998,8 +3007,10 @@ document.addEventListener("click", e => {
   else switch (b.dataset.act) {
     case "side": { const v = b.dataset.v; S.side[S.sheetId] = S.side[S.sheetId] === v ? null : v; render(); break; }
     case "group": S.nogroup[S.sheetId] = !S.nogroup[S.sheetId]; try { localStorage.setItem("bcp-nogroup", JSON.stringify(S.nogroup)); } catch (e) {} render(); break;
-    case "trkmenu": $("#trkMenu").toggleAttribute("hidden"); break;
-    case "moremenu": $("#moreMenu").toggleAttribute("hidden"); break;
+    case "trkmenu": $("#trkMenu").toggleAttribute("hidden"); fitMenu($("#trkMenu")); break;
+    case "moremenu": $("#moreMenu").toggleAttribute("hidden"); fitMenu($("#moreMenu")); break;
+    case "tabsmenu": { const p = $("#tabsMenu"); p.innerHTML = [...document.querySelectorAll(".topbar .tab:not(.add)")].map(t => { const d = t.dataset, k = d.sheet ? `data-sheet="${esc(d.sheet)}"` : d.dash ? `data-dash="${esc(d.dash)}"` : "data-home"; return `<button type="button" ${k} aria-current="${t.getAttribute("aria-selected") === "true"}">${esc(t.querySelector(".nm")?.textContent || t.textContent)}${t.querySelector(".red") ? `<span class="red">${esc(t.querySelector(".red").textContent)}</span>` : ""}</button>`; }).join(""); p.toggleAttribute("hidden"); fitMenu(p); break; }
+    case "fold": { const sid = S.sheetId, k = b.dataset.v, f = S.fold[sid] = {...(S.fold[sid] || {})}; f[k] = b.getAttribute("aria-expanded") === "true"; try { localStorage.setItem("bcp-fold", JSON.stringify(S.fold)); } catch (e) {} render(); document.querySelector(`[data-act="fold"][data-v="${k}"]`)?.focus({preventScroll: true}); break; }
     case "signout": $("#signOutBtn").click(); break;
     case "remind": remind(b.dataset.row); break;
     case "add": openDrawer(S.sheetId, null); break;
@@ -3048,7 +3059,7 @@ document.addEventListener("click", e => {
     case "bulkdel": bulkDelete(); break;
     case "bulkclear": S.sel.clear(); render(); break;
     case "attn": { const r = S.rows[b.dataset.row]; if (r) { S.view = "sheet"; S.sheetId = r.sheetId; render(); openDrawer(r.sheetId, b.dataset.row); } break; }
-    case "sheetmenu": $("#sheetMenu").toggleAttribute("hidden"); break;
+    case "sheetmenu": $("#sheetMenu").toggleAttribute("hidden"); fitMenu($("#sheetMenu")); break;
     case "editsheet": openModal(S.sheetId); break;
     case "delsheet": openModal(S.sheetId); setTimeout(() => $("#mDelete").click(), 0); break;
     case "dupsheet": { const s = S.sheets[S.sheetId], id = uid("s"); store.put("sheets", id, {...s, name: s.name + " (copy)", order: (s.order || 0) + .5}); S.sheetId = id; toast("Empty copy of the sheet created"); render(); break; }
