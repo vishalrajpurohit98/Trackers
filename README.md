@@ -132,7 +132,7 @@ Dashboards sit in the same tab bar and side list as your sheets, marked with a d
 
 ## D. Sharing sheets and dashboards with View / Edit access (GitHub version)
 
-**Sheets:** click the share icon in the top bar (or the tracker switcher → Share sheets).
+**Sheets:** open **⋯** at the right of the top bar and click **Share sheets** (or use the tracker switcher → Share sheets).
 1. Tick the sheets and give the share a name.
 2. Choose **People I add**, then add emails and set **Can view** or **Can edit data** for each person.
 3. Click **Share**. The link is copied, and the window lists every current share with **Copy link**, **Edit** (change sheets, people or roles) and **Stop sharing**.
@@ -248,11 +248,22 @@ Use **Backup & restore** (tracker switcher) for a `.json` copy; it now includes 
 
 ---
 
-## Look and feel: Momentum theme
+## Look and feel: Simple theme
 
-The interface uses the **Momentum** style from the habits app: black ink borders, hard offset shadows, square corners, Oswald uppercase headings, JetBrains Mono labels and Plus Jakarta Sans body text, with an amber accent.
+- `css/simple.css` holds the whole look: one typeface, thin borders, flat surfaces. It loads last.
+- `fonts/` contains the bundled fonts, so the look works without internet.
+- **Theme & appearance** offers seven palettes (Simple, Amber, Lagoon, Frost, Sakura, Violet, Mono) in light, dark or match-system mode. Density, contrast and font choices work as before.
+- People who saved a theme on the old design are moved to the Simple palette once; their light/dark, density and contrast choices are kept.
 
-- `css/momentum.css` holds the whole look. It loads last and changes presentation only; remove its `<link>` in `index.html` to return to the previous design.
-- `fonts/` contains the three bundled fonts, so the look works without internet.
-- **Theme & appearance** offers six Momentum palettes (Momentum, Lagoon, Frost, Sakura, Violet, Mono) in light, dark or match-system mode. Density, contrast and font choices work as before.
-- People who saved a theme on the old design are moved to the Momentum palette once; their light/dark, density and contrast choices are kept.
+## Layout
+
+| Where | What is there |
+|---|---|
+| Top bar | Tracker switcher and project settings, **Today**, dashboards, sheets, search (Ctrl + K), AI, save status, and **⋯** (share, import, download, theme, full screen, shortcuts, sign out) |
+| **Today** | Entries that are late, important or due within 7 days, split into the bank's side and our side, plus a summary of every sheet |
+| Sheet | Who has to act (click to filter), entries past their ETA, search, Table / Cards / Board, Filter, Format, Group, Sheet settings, Add entry |
+| Side menu | Hidden by default. Press **[** or the menu button to show it |
+
+**Who has to act** comes from the category of each stage in **Status workflow**: "Waiting on bank / client" counts as the bank; "Planning" and "In progress" count as our team. Change a stage's category there to move it. Nothing extra is stored in the database.
+
+**Stage numbers** count real stages only. On hold, blocked and cancelled entries no longer show progress.

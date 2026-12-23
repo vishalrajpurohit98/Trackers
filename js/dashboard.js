@@ -11,7 +11,7 @@
   const $ = BT.$, esc = BT.esc;
   const TYPES = {kpi: "KPI", bar: "Column", hbar: "Bar", line: "Line (trend)", pie: "Pie", donut: "Donut", stacked: "Stacked bar", table: "Top list"};
   const METRICS = {count: "Count of entries", sum: "Sum", avg: "Average", min: "Minimum", max: "Maximum"};
-  const PALETTE = ["#D97706", "#1D4ED8", "#15803D", "#DC2626", "#6D28D9", "#0F9F7A", "#C8327B", "#525252", "#A16207", "#2563EB", "#8A8A8A"]; // Momentum chart colours
+  const PALETTE = ["#2349B8", "#E0A21B", "#0B7A5E", "#C2413A", "#7A5CC2", "#1787A0", "#B8487A", "#6B7486", "#8A6A14", "#5C82E8", "#A3AEC2"];
   const EMPTY = "(Empty)", OTHER = "Other";
   const UI = {edit: false, drag: null, why: new Set()};
   const S = () => BT.S;
@@ -256,7 +256,7 @@
     const srcs = [...new Set(d.widgets.map(w => w.sheetId).concat(d.sheets))].filter(Boolean);
     const live = srcs.map(sid => S().sheets[sid]?.name).filter(Boolean);
     const total = srcs.reduce((a, sid) => a + (S().sheets[sid] ? rowsFor(sid).length : 0), 0);
-    main.innerHTML = BT.topbar(`<span class="cr-proj"><i style="background:${BT.trackerColor(t)}"></i>${esc(t?.name || "")}</span><span class="cr-sep">/</span><b>${esc(d.name)}</b>`) + `
+    main.innerHTML = BT.topbar(esc(d.name), `<span class="psub">Dashboard</span>`) + `
       <div class="dh" data-title="${esc(d.name)} · ${esc(new Date().toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"}))}">
         <div class="dh-l"><span class="dh-live" title="Charts recalculate whenever the source sheets change"><i></i>Live</span><span class="dh-src">${live.length ? `From ${live.slice(0, 4).map(n => `<b>${esc(n)}</b>`).join(", ")}${live.length > 4 ? ` +${live.length - 4}` : ""} · ${total} entries` : "No source sheets yet"}</span>${window.BT_COLLAB ? `<span class="dh-role">${window.BT_COLLAB.role === "edit" ? "You can edit the data" : window.BT_COLLAB.role === "view" ? "View only" : ""}</span>` : ""}</div>
         <div class="dh-r">${ed ? `<button class="btn primary" type="button" data-act="dashsuggest">${BT.ICON.spark} Suggest charts</button><button class="btn" type="button" data-act="dashkpi">${BT.ICON.plus} KPI</button><button class="btn" type="button" data-act="dashadd">${BT.ICON.plus} Chart</button><button class="btn ${UI.edit ? "on" : ""}" type="button" data-act="dashedit" aria-pressed="${UI.edit}">${UI.edit ? "Done" : "Edit layout"}</button>` : ""}

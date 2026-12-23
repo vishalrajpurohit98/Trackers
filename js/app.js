@@ -49,7 +49,8 @@ try { S.trackerId = localStorage.getItem("bcp-tracker-current") || "bcp"; } catc
 let store = null; // {mode, put(kind,id,data), del(kind,id)}
 let pending = 0;
 
-function setSync(state, text) { const el = $("#sync"); el.dataset.s = state; $("#syncTxt").textContent = text; }
+function setSync(state, text) { const el = $("#sync"); el.dataset.s = state; $("#syncTxt").textContent = text; paintSync(); }
+function paintSync() { const el = $("#sync"); document.querySelectorAll(".tsync").forEach(t => { t.dataset.s = el.dataset.s; t.title = $("#syncTxt").textContent; t.querySelector("span").textContent = el.dataset.s === "ok" ? "Saved" : el.dataset.s === "saving" ? "Saving…" : el.dataset.s === "offline" ? "Offline" : "Connecting…"; }); }
 function bumpPending(d) {
   pending += d;
   if (store?.mode === "cloud") setSync(pending ? "saving" : "ok", pending ? "Saving…" : "Live · all changes saved");
@@ -308,7 +309,7 @@ function startViewer(auth) {
   $("#signOutBtn").onclick = () => auth.signOut().then(() => location.replace(location.href));
   window.addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
   // view-only guards
-  const OK_ACTS = new Set(["toggleside", "theme", "fullscreen", "export", "exportone", "filter", "clear", "fmt", "cmdk", "keys", "onlyred", "attn", "ai", "notecancel"]);
+  const OK_ACTS = new Set(["toggleside", "theme", "fullscreen", "export", "exportone", "filter", "clear", "fmt", "cmdk", "keys", "onlyred", "attn", "ai", "notecancel", "side", "group", "moremenu", "signout"]);
   document.addEventListener("click", e => {
     if (!VIEWONLY) return;
     const a = e.target.closest("[data-act]");
@@ -428,7 +429,7 @@ function collabGuards() {
     const a = e.target.closest("[data-act]");
     if (a && OWNER_ONLY.has(a.dataset.act) && !a.closest("#dlg")) { e.preventDefault(); e.stopImmediatePropagation(); toast("Only the owner can change this."); return; }
     if (window.BT_COLLAB.role !== "edit") {
-      if (a && !["toggleside", "theme", "fullscreen", "export", "exportone", "filter", "clear", "fmt", "cmdk", "keys", "onlyred", "attn", "ai", "notecancel", "dashedit"].includes(a.dataset.act) && !a.closest("#dlg") && !a.closest("#modal")) { e.preventDefault(); e.stopImmediatePropagation(); toast("View only"); return; }
+      if (a && !["toggleside", "theme", "fullscreen", "export", "exportone", "filter", "clear", "fmt", "cmdk", "keys", "onlyred", "attn", "ai", "notecancel", "dashedit", "side", "group", "moremenu", "signout"].includes(a.dataset.act) && !a.closest("#dlg") && !a.closest("#modal")) { e.preventDefault(); e.stopImmediatePropagation(); toast("View only"); return; }
       if (e.target.closest("[data-imp], .rowck")) { e.preventDefault(); e.stopImmediatePropagation(); return; }
       const td = e.target.closest("td[data-cell]"); if (td && !e.target.closest("[data-rmksum]")) { e.preventDefault(); e.stopImmediatePropagation(); const tr = td.closest("tr[data-row]"); if (tr) openDrawer(S.rows[tr.dataset.row]?.sheetId, tr.dataset.row); }
     }
@@ -668,7 +669,8 @@ function render() {
   const tw = document.querySelector(".tablewrap"), keep = tw && S.lastSheet === S.sheetId ? [tw.scrollTop, tw.scrollLeft] : null;
   if (S.view === "dash" && !window.BTDash) { main.innerHTML = `<div class="hero"><h2>Opening dashboard…</h2></div>`; return; }
   if (S.view === "dash" && window.BTDash && S.dashboards[S.dashId] && tid(S.dashboards[S.dashId]) === curTracker()?.id) { S.lastSheet = null; window.BTDash.renderView(main); return; }
-  if (!(S.view === "sheet" && S.sheets[S.sheetId] && tid(S.sheets[S.sheetId]) === (curTracker()?.id))) { const first = sheetList()[0]; if (first) { S.view = "sheet"; S.sheetId = first.id; } else { S.view = "home"; S.sheetId = null; } }
+  const shared = VIEWONLY || window.BT_COLLAB; // people on a shared link go straight to the sheet
+  if ((S.view !== "home" || shared) && !(S.view === "sheet" && S.sheets[S.sheetId] && tid(S.sheets[S.sheetId]) === (curTracker()?.id))) { const first = sheetList()[0]; if (first) { S.view = "sheet"; S.sheetId = first.id; } else { S.view = "home"; S.sheetId = null; } }
   if (S.view === "sheet" && S.sheets[S.sheetId]) {
     if (S.lastSheet !== S.sheetId) S.sel.clear();
     const gf = document.activeElement?.classList?.contains("gc") ? [document.activeElement.dataset.ri, document.activeElement.dataset.ci, document.activeElement.selectionStart] : null;
@@ -681,23 +683,35 @@ function render() {
   S.lastSheet = null; S.sel.clear();
   renderHome(main);
 }
-function topbar(crumb) {
-  return `<div class="topbar"><button class="btn ghost sidetog" type="button" data-act="toggleside" aria-pressed="${!S.noside}" title="Menu (press [ )" aria-label="Menu">${ICON.side}</button><div class="crumb">${crumb}</div>
-    <button class="cmdk-btn" type="button" data-act="cmdk" title="Search everything (Ctrl+K)" aria-label="Search everything">${ICON.search}<span class="cl">Search entries, sheets, actions…</span><span class="kbd">Ctrl K</span></button>
-    <div class="tgroup" role="group" aria-label="Tools">
-    ${AI_ON ? `<button class="tbtn aibtn" type="button" data-act="ai" data-tip="AI assistant" aria-label="AI assistant">${ICON.spark}<span class="bl">AI</span></button>` : ""}
-    <button class="tbtn" type="button" data-act="share" data-tip="Share sheets (view-only link)" aria-label="Share">${SHARE_ICON}</button>
-    <button class="tbtn" type="button" data-act="theme" data-tip="Theme &amp; appearance" aria-label="Theme">${ICON.palette}</button>
-    <button class="tbtn" type="button" data-act="import" data-tip="Import Excel" aria-label="Import Excel">${ICON.ul}</button>
-    <button class="tbtn" type="button" data-act="fullscreen" data-tip="${S.full ? "Exit full screen (F)" : "Full screen (F)"}" aria-label="${S.full ? "Exit full screen" : "Full screen"}">${S.full ? ICON.shrink : ICON.expand}</button></div>
-    <button class="btn dlbtn" type="button" data-act="export" title="Download Excel" aria-label="Download">${ICON.dl}<span class="bl">Download</span></button></div>${tabsHTML()}`;
+function trkMenuHTML() {
+  const ct = curTracker(); if (!ct) return "";
+  const mark = `<span class="tmark" style="background:${trackerColor(ct)}"></span>`;
+  if (VIEWONLY || window.BT_COLLAB) return `<span class="trkm-name">${mark}${esc(ct.name)}</span>`;
+  return `<div class="menu trkm"><button class="btn ghost" type="button" data-act="trkmenu" aria-haspopup="true" title="Switch tracker, project settings">${mark}<span class="tn">${esc(ct.name)}</span>${ICON.down}</button><div class="menu-pop left" id="trkMenu" hidden>${$("#trkPop").innerHTML}</div></div>`;
+}
+function topbar(crumb, extra = "") {
+  const signed = !$("#userChip").hidden, st = $("#sync").dataset.s;
+  return `<div class="topbar"><button class="btn ghost sidetog" type="button" data-act="toggleside" aria-pressed="${!S.noside}" title="Side menu (press [ )" aria-label="Side menu">${ICON.side}</button>${trkMenuHTML()}
+    ${tabsHTML()}
+    <button class="cmdk-btn" type="button" data-act="cmdk" title="Search everything (Ctrl+K)" aria-label="Search everything">${ICON.search}<span class="cl">Search</span><span class="kbd">Ctrl K</span></button>
+    ${AI_ON ? `<button class="btn ghost aibtn" type="button" data-act="ai" title="AI assistant" aria-label="AI assistant">${ICON.spark}<span class="bl">AI</span></button>` : ""}
+    <span class="tsync" data-s="${esc(st)}" title="${esc($("#syncTxt").textContent)}"><i></i><span>${st === "ok" ? "Saved" : st === "saving" ? "Saving…" : st === "offline" ? "Offline" : "Connecting…"}</span></span>
+    <div class="menu"><button class="btn ghost" type="button" data-act="moremenu" aria-haspopup="true" aria-label="More" title="Share, import, download, theme">${ICON.dots}</button><div class="menu-pop" id="moreMenu" hidden>
+      <button type="button" data-act="share">${SHARE_ICON} Share sheets…</button>
+      <button type="button" data-act="import">${ICON.ul} Import Excel…</button>
+      <button type="button" data-act="export">${ICON.dl} Download…</button><hr>
+      <button type="button" data-act="theme">${ICON.palette} Theme &amp; appearance</button>
+      <button type="button" data-act="fullscreen">${S.full ? ICON.shrink : ICON.expand} ${S.full ? "Exit full screen" : "Full screen"}<span class="kbd">F</span></button>
+      <button type="button" data-act="keys">${ICON.format} Keyboard shortcuts<span class="kbd">?</span></button>
+      ${signed ? `<hr><span class="mu">${esc($("#userEmail").textContent)}</span><button type="button" data-act="signout">Sign out</button>` : ""}</div></div></div>
+    <div class="phead"><h1 class="crumb">${crumb}</h1>${extra}</div>`;
 }
 function tabsHTML() {
   const ct = curTracker(); if (!ct) return "";
   const list = sheetList();
-  return `<nav class="tabs" aria-label="Sheets">${window.BTDash ? window.BTDash.tabsHTML() : ""}${list.map((s, i) => {
+  return `<nav class="tabs" aria-label="Sheets">${VIEWONLY || window.BT_COLLAB ? "" : `<span class="tabw"><button type="button" class="tab" data-home aria-selected="${S.view === "home"}"><span class="nm">Today</span></button></span>`}${window.BTDash ? window.BTDash.tabsHTML() : ""}${list.map((s, i) => {
     const rs = rowsOf(s.id), red = rs.filter(r => { const st = rowState(s, r); return st.imp || st.breach; }).length;
-    return `<span class="tabw" draggable="true" data-dragsheet="${esc(s.id)}"><button type="button" class="tab" data-sheet="${esc(s.id)}" aria-selected="${S.view === "sheet" && S.sheetId === s.id}" title="${esc(s.name)} · drag to reorder"><span class="dot" style="background:${SWATCH[i % SWATCH.length]}"></span><span class="nm">${esc(s.name)}</span><span class="ct">${rs.length}</span>${gridDirtyCount(s.id) ? `<span class="gdot" title="Unsaved grid edits"></span>` : ""}${red ? `<span class="red" title="${red} important or past ETA">${red}</span>` : ""}</button></span>`;
+    return `<span class="tabw" draggable="true" data-dragsheet="${esc(s.id)}"><button type="button" class="tab" data-sheet="${esc(s.id)}" aria-selected="${S.view === "sheet" && S.sheetId === s.id}" title="${esc(s.name)} · drag to reorder"><span class="nm">${esc(s.name)}</span>${gridDirtyCount(s.id) ? `<span class="gdot" title="Unsaved grid edits"></span>` : ""}${red ? `<span class="red" title="${rs.length} entries, ${red} important or past ETA">${red}</span>` : ""}</button></span>`;
   }).join("")}<button type="button" class="tab add" data-act="newsheet" title="New sheet">${ICON.plus}</button>${window.BTDash && window.BTDash.canEdit() ? `<button type="button" class="tab add dadd" data-act="newdash" title="New dashboard">${ICON.plus} Dashboard</button>` : ""}</nav>`;
 }
 function greet() { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; }
@@ -714,36 +728,61 @@ function renderHome(main) {
   const all = Object.values(S.rows).filter(r => ids.has(r.sheetId));
   const tname = esc(ct.name);
   if (!list.length) {
-    main.innerHTML = topbar(`<b>${tname}</b> / Overview`) + `<div class="hero"><h2>${greet()}. Let's set up ${tname}.</h2><p>Bring in an existing workbook or start a fresh sheet. Every entry you add here is saved as you go.</p></div>
+    main.innerHTML = topbar(`Set up ${tname}`) + `<div class="hero"><p>Bring in an existing workbook or start a fresh sheet. Every entry you add here is saved as you go.</p></div>
     <div class="emptystate"><h3>No sheets in this tracker yet</h3><p>Import an Excel file to load every tab as a sheet, or design a new sheet from a template.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="btn primary" type="button" data-act="newsheet">${ICON.plus} New sheet</button><button class="btn" type="button" data-act="import">${ICON.ul} Import Excel</button></div></div>`;
     return;
   }
-  let open = 0, blockers = 0;
-  list.forEach(s => { const d = distribution(s, rowsOf(s.id)); if (d) d.arr.forEach(x => { if (x.t === "warn") open += x.n; if (x.t === "bad") blockers += x.n; }); });
-  const attn = [];
-  list.forEach(s => rowsOf(s.id).forEach(r => { const st = rowState(s, r); if (st.imp || st.breach) attn.push({s, r, st}); }));
-  attn.sort((a, b) => (a.st.imp ? 0 : 1) - (b.st.imp ? 0 : 1) || b.st.late - a.st.late);
+  const items = [], stat = new Map();
+  list.forEach(s => {
+    const sc = statusCol(s), n = {bank: 0, us: 0, open: 0, blocked: 0, hold: 0, none: 0, done: 0, late: 0, total: 0};
+    rowsOf(s.id).forEach(r => {
+      const st = rowState(s, r), side = sideOf(s, r, sc), eta = etaOf(s, r); n[side]++; n.total++; if (st.breach) n.late++;
+      if (side === "done" || side === "hold") return;
+      const left = eta ? dayDiff(today0(), eta) : null;
+      if (st.breach || st.imp || (left != null && left >= 0 && left <= 7)) items.push({s, r, st, side, eta, left: left ?? 999});
+    });
+    stat.set(s.id, n);
+  });
+  items.sort((a, b) => b.st.late - a.st.late || (a.st.imp ? 0 : 1) - (b.st.imp ? 0 : 1) || a.left - b.left);
   const recent = Object.entries(S.rows).map(([id, r]) => ({id, ...r})).filter(r => ids.has(r.sheetId)).sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || "")).slice(0, 6);
-  main.innerHTML = topbar(`<b>${tname}</b> / Overview`) + `
-  <div class="hero"><h2>${greet()}. Here's where ${tname} stands.</h2><p>${list.length} sheets, ${all.length} entries. Pick a sheet to update, or jump straight into a new entry.</p></div>
-  <div class="stats">
-    <div class="stat"><div class="k">Entries</div><div class="v">${all.length}</div></div>
-    <div class="stat"><div class="k">In progress</div><div class="v" style="color:var(--warn)">${open}</div></div>
-    <div class="stat"><div class="k">Blockers / failed</div><div class="v" style="color:var(--bad)">${blockers}</div></div>
-    <div class="stat"><div class="k">Last update</div><div class="v" style="font-size:18px;padding-top:4px">${esc(ago(lastUpdated(all)) || "—")}</div></div>
-  </div>
-  ${attn.length ? `<h3 class="section-h" style="color:var(--bad)">Needs attention · ${attn.length}</h3>
-  <div class="attn">${attn.slice(0, 8).map(x => `<button type="button" data-act="attn" data-row="${esc(x.r.id)}"><span class="tag ${x.st.imp ? "" : "late"}">${x.st.imp ? "Important" : "ETA crossed"}</span><span class="rt">${esc((x.r.cells || {})[titleCol(x.s)?.id] || "Untitled entry")}</span><span class="rd">${x.st.breach ? `+${plural(x.st.late, "day")}` : ""}</span><span class="rs">${esc(x.s.name)}</span></button>`).join("")}</div>
-  ${attn.length > 8 ? `<span class="hint">${attn.length - 8} more. Open a sheet to see all its red items at the top.</span>` : ""}` : ""}
-  <h3 class="section-h">Sheets</h3>
-  <div class="tiles">${list.map(s => {
-    const rows = rowsOf(s.id), sts = rows.map(r => rowState(s, r)), ni = sts.filter(x => x.imp).length, nb = sts.filter(x => x.breach).length;
-    const bar = (ni || nb ? `<div class="flags">${ni ? `<span class="pill t-bad">${ni} important</span>` : ""}${nb ? `<span class="pill t-bad">${nb} ETA crossed</span>` : ""}</div>` : "") + `<div class="sub">${(s.columns || []).length} columns</div>`;
-    return `<button class="tile" type="button" data-sheet="${esc(s.id)}"><h3>${esc(s.name)}</h3><div class="big">${rows.length}<small>entries</small></div>${bar}<div class="sub">Updated ${esc(ago(lastUpdated(rows)) || "—")}</div></button>`;
-  }).join("")}<button class="tile new" type="button" data-act="newsheet">${ICON.plus} New sheet</button></div>
-  <h3 class="section-h">Recently updated</h3>
+  const panel = (key, title, none, its) => `<section class="tp s-${key}"><h2>${title}</h2>${its.length ? `<ul>${its.slice(0, 8).map(x => `<li><button type="button" class="tpi" data-act="attn" data-row="${esc(x.r.id)}"><b>${esc((x.r.cells || {})[titleCol(x.s)?.id] || "Untitled entry")}</b><span>${esc([(x.r.cells || {})[statusCol(x.s)?.id], x.s.name].filter(Boolean).join(", "))}</span></button><span class="tpe ${x.st.breach ? "late" : ""}">${esc(etaText(x.st, x.eta) || "")}${x.st.imp ? `<small>${ICON.flag} Important</small>` : ""}</span>${key === "bank" ? `<button type="button" class="btn" data-act="remind" data-row="${esc(x.r.id)}">Draft reminder</button>` : ""}</li>`).join("")}</ul>${its.length > 8 ? `<p>${its.length - 8} more in the sheets below.</p>` : ""}` : `<p>${none}</p>`}</section>`;
+  const max = Math.max(1, ...list.map(s => stat.get(s.id).total));
+  main.innerHTML = topbar(`${new Date().toLocaleDateString("en-GB", {weekday: "long", day: "numeric", month: "long"})}`, `<span class="psub">${plural(list.length, "sheet")}, ${all.length} entries in ${tname}</span>`) + `
+  <div class="tpanels">${panel("bank", "Chase the bank", "Nothing is late or due this week on the bank's side.", items.filter(x => x.side === "bank"))}${panel("us", "Finish on our side", "Nothing is late or due this week on our side.", items.filter(x => x.side !== "bank"))}</div>
+  <div class="shead"><h2 class="section-h">All sheets</h2><button class="btn" type="button" data-act="newsheet">${ICON.plus} New sheet</button></div>
+  <div class="tablewrap ov"><table><thead><tr><th>Sheet</th><th>Who has to act</th><th>Entries</th><th>With bank</th><th>With us</th><th>Blocked</th><th>Past ETA</th><th>Updated</th></tr></thead><tbody>${list.map(s => { const n = stat.get(s.id), seg = [["bank", n.bank], ["us", n.us + n.open], ["blocked", n.blocked], ["done", n.hold + n.none + n.done]];
+    return `<tr><td><button type="button" class="lnk" data-sheet="${esc(s.id)}">${esc(s.name)}</button></td><td><span class="mix" style="width:${Math.max(6, Math.round(n.total / max * 100))}%">${seg.filter(x => x[1]).map(([k, v]) => `<i class="s-${k}" style="flex:${v}"></i>`).join("")}</span></td><td>${n.total}</td><td>${n.bank}</td><td>${n.us + n.open}</td><td>${n.blocked}</td><td class="${n.late ? "late" : ""}">${n.late}</td><td>${esc(ago(lastUpdated(rowsOf(s.id))) || "—")}</td></tr>`; }).join("")}</tbody></table></div>
+  <span class="hint">Yellow is the bank, blue is our team, red is blocked, grey is closed, on hold or without a status.</span>
+  <h2 class="section-h">Recently updated</h2>
   <div class="recent">${recent.map(r => { const sh = S.sheets[r.sheetId], tc = titleCol(sh); return `<button type="button" data-open="${esc(r.id)}"><span class="rt">${esc((r.cells || {})[tc?.id] || "Untitled entry")}</span><span class="rd">${esc(ago(r.updatedAt))}</span><span class="rs">${esc(sh.name)}</span></button>`; }).join("") || `<div class="banner" style="margin:12px">No entries yet.</div>`}</div>`;
+}
+
+/* ---------- Who has to act ----------
+   Read from the status workflow: each stage already has a category. Nothing extra is stored. */
+const SIDES = {
+  bank: {label: "Waiting on the bank"}, us: {label: "With our team"}, open: {label: "In progress"}, blocked: {label: "Blocked"},
+  hold: {label: "On hold"}, none: {label: "No status"}, done: {label: "Closed"},
+};
+const SIDE_OF = {client: "bank", plan: "us", progress: "us", blocked: "blocked", hold: "hold", done: "done", cancelled: "done"};
+function sideOf(sh, r, sc = statusCol(sh)) {
+  const v = String((sc && (r.cells || {})[sc.id]) || "").trim(); if (!v) return "none";
+  const m = STATUS_META.get(v.toLowerCase()); if (m) return SIDE_OF[m.cat] || "us";
+  const t = tone(v); return t === "good" ? "done" : t === "bad" ? "blocked" : /\b(bank|client|customer)\b/i.test(v) ? "bank" : sh.statusCol ? "us" : "open";
+}
+/* The date an entry has to be ready by, from its aging or due-date column */
+function etaOf(sh, r) {
+  for (const c of sh.columns || []) if (c.type === "calc" && (c.calc?.kind === "aging" ? c.calc.eta : c.calc?.kind === "due")) { const d = parseD((r.cells || {})[c.calc.kind === "aging" ? c.calc.eta : c.calc.a]); if (d) return d; }
+  return null;
+}
+const etaText = (st, eta) => st.breach ? `${plural(st.late, "day")} late` : !eta ? "" : (n => n < 0 ? "Past ETA" : n === 0 ? "Today" : n === 1 ? "Tomorrow" : `In ${n} days`)(dayDiff(today0(), eta));
+function remind(rowId) {
+  const row = S.rows[rowId], sh = row && {id: row.sheetId, ...S.sheets[row.sheetId]}; if (!sh) return;
+  const c = row.cells || {}, st = rowState(sh, row), eta = etaOf(sh, row), stage = c[statusCol(sh)?.id];
+  const when = eta ? ` The ETA ${st.breach ? "was" : "is"} ${fmtDate(`${eta.getFullYear()}-${String(eta.getMonth() + 1).padStart(2, "0")}-${String(eta.getDate()).padStart(2, "0")}`)}.` : "";
+  const text = `Hello,\n\n“${c[titleCol(sh)?.id] || "This item"}” is waiting on your side${stage ? ` (${stage})` : ""}.${when}\n\nCould you share an update, or a date by which we can expect it?\n\nThank you`;
+  openDialog({eyebrow: sh.name, title: "Reminder to the bank", saveLabel: "Copy text", body: () => `<div class="field"><label for="rmText">Edit the text, then copy it into your email</label><textarea class="inp" id="rmText" rows="10">${esc(text)}</textarea></div>`,
+    onSave: async root => { const ta = root.querySelector("#rmText"); try { await navigator.clipboard.writeText(ta.value); toast("Reminder copied"); } catch (e) { ta.focus(); ta.select(); toast("Press Ctrl + C to copy"); return false; } }});
 }
 
 /* ---------- Calculated columns ---------- */
@@ -840,11 +879,14 @@ function cellOut(sh, c, r, st) {
   if (c.id === sh.assigneeCol && c.type !== "calc") { const v = (r.cells || {})[c.id]; return v ? avatarsHTML(v, true) : `<span class="empty-cell">—</span>`; }
   if (c.type === "date" && st && st.breach && st.etaCols.has(c.id)) { const v = (r.cells || {})[c.id]; return `<span class="eta-late">${esc(fmtDateV(v))}<small>ETA crossed</small></span>`; }
   if (c.type === "calc") { const x = calcCell(sh, c, r); if (!x.text) return `<span class="empty-cell">—</span>`; return x.t === "plain" ? esc(x.text) : `<span class="pill t-${x.t}">${esc(x.text)}</span>`; }
+  if (c.id === sh.statusCol) { const m = STATUS_META.get(String((r.cells || {})[c.id] || "").trim().toLowerCase()); return cellHTML(c, (r.cells || {})[c.id]) + (m?.rail ? `<i class="rail" style="--g:${m.rail};--n:${m.n}"></i>` : ""); }
   return cellHTML(c, (r.cells || {})[c.id]);
 }
 
 /* ---------- Filters ---------- */
 try { S.filters = JSON.parse(localStorage.getItem("bcp-filters") || "{}") || {}; } catch (e) { S.filters = {}; }
+S.side = {}; S.nogroup = {};
+try { S.nogroup = JSON.parse(localStorage.getItem("bcp-nogroup") || "{}") || {}; } catch (e) {}
 S.onlyRed = {}; S.noteEdit = null; S.sel = new Set(); S.lastSheet = null;
 const saveFilters = () => { try { localStorage.setItem("bcp-filters", JSON.stringify(S.filters)); } catch (e) {} };
 const EMPTY = "(Empty)";
@@ -885,6 +927,7 @@ function filteredRows(sh) {
   if (q) rows = rows.filter(r => Object.values(r.cells || {}).some(v => String(v).toLowerCase().includes(q)));
   (S.filters[sh.id] || []).forEach(f => { rows = rows.filter(r => matchFilter(sh, f, r)); });
   if (S.onlyRed[sh.id]) rows = rows.filter(r => { const st = rowState(sh, r); return st.imp || st.breach; });
+  if (S.side[sh.id]) { const sc = statusCol(sh); rows = rows.filter(r => sideOf(sh, r, sc) === S.side[sh.id]); }
   if (S.sort && S.sort.sheet === sh.id) {
     const {col, dir} = S.sort, c = (sh.columns || []).find(x => x.id === col);
     if (c) rows.sort((a, b) => {
@@ -955,10 +998,19 @@ function openFilter(idx, presetCol) {
 }
 function cellHTML(c, v) {
   if (v == null || v === "") return `<span class="empty-cell">—</span>`;
-  if (c.type === "select") { const m = STATUS_META.get(String(v).trim().toLowerCase()); return `<span class="pill t-${tone(v)}" title="${esc(v)}${m ? ` · stage ${m.i} of ${m.n} · ${esc((STATUS_CATS[m.cat] || {}).label || "")}` : ""}">${esc(v)}</span>`; }
+  if (c.type === "select") { const m = STATUS_META.get(String(v).trim().toLowerCase()); return `<span class="pill t-${tone(v)}" title="${esc(v)}${m ? `${m.i ? ` · stage ${m.i} of ${m.n}` : ""} · ${esc((STATUS_CATS[m.cat] || {}).label || "")}` : ""}">${esc(v)}</span>`; }
   if (c.type === "date") return esc(fmtDateV(v));
   if (c.type === "long") return `<div class="clamp">${esc(v)}</div>`;
   return `<div class="clamp">${esc(v)}</div>`;
+}
+function boardCols(sh, rows, sc) {
+  const val = r => String((r.cells || {})[sc?.id] || "").trim();
+  if (sh.statusCol) {
+    const cat = r => val(r) ? STATUS_META.get(val(r).toLowerCase())?.cat || "progress" : "none", used = new Set(statusesOf(tid(sh)).map(x => x.cat));
+    const L = {plan: "Planning", progress: "In progress", client: "Waiting on the bank", blocked: "Blocked", hold: "On hold", done: "Done", cancelled: "Cancelled", none: "No status"};
+    return Object.entries(L).map(([k, label]) => ({label, rows: rows.filter(r => cat(r) === k), keep: used.has(k) && !["hold", "cancelled"].includes(k)})).filter(g => g.keep || g.rows.length);
+  }
+  return [...new Set([...(sc?.options || []), ...rows.map(val)])].filter(Boolean).concat("").map(v => ({label: v || "No status", rows: rows.filter(r => val(r) === v), keep: !!v})).filter(g => g.keep || g.rows.length);
 }
 function renderSheet(main) {
   const sh = {id: S.sheetId, ...S.sheets[S.sheetId]}, cols = sh.columns || [];
@@ -971,13 +1023,15 @@ function renderSheet(main) {
     return st.length ? ` style="${st.join(";")}"` : ""; };
   const ccls = c => { const cf = vp.colfmt[c.id] || {}; return `${cf.wrap ? "wrap-" + cf.wrap : ""} ${cf.color && TINTS[cf.color] ? "ctint" : ""} al-${cf.align || F.align}`; };
   const all = rowsOf(sh.id), rows = filteredRows(sh);
-  const layout = (S.layout[sh.id] === "grid" ? "table" : S.layout[sh.id]) || (matchMedia("(max-width:640px)").matches || (cols.length <= 5 && cols.some(c => c.type === "long")) ? "cards" : "table");
-  const flist = S.filters[sh.id] || [], fActive = flist.length > 0 || !!S.onlyRed[sh.id];
+  const layout = (S.layout[sh.id] === "grid" || (S.layout[sh.id] === "board" && !statusCol(sh)) ? "table" : S.layout[sh.id]) || (matchMedia("(max-width:640px)").matches || (cols.length <= 5 && cols.some(c => c.type === "long")) ? "cards" : "table");
+  const flist = S.filters[sh.id] || [], fActive = flist.length > 0 || !!S.onlyRed[sh.id] || !!S.side[sh.id];
   const states = new Map(all.map(r => [r.id, rowState(sh, r)]));
   const breached = all.filter(r => states.get(r.id).breach), imps = all.filter(r => r.imp);
   const unflagged = breached.filter(r => !r.imp);
   const maxLate = breached.reduce((m, r) => Math.max(m, states.get(r.id).late), 0);
   const tc = titleCol(sh), sc = statusCol(sh);
+  const cnt = {}, lateBy = {}; if (sc) all.forEach(r => { const k = sideOf(sh, r, sc); cnt[k] = (cnt[k] || 0) + 1; if (states.get(r.id).breach) lateBy[k] = (lateBy[k] || 0) + 1; });
+  const sideKeys = Object.keys(SIDES).filter(k => cnt[k] || S.side[sh.id] === k), canGroup = !!sh.statusCol && sideKeys.length > 0, grouped = canGroup && !S.nogroup[sh.id];
   let body;
   if (!all.length && layout === "cards") body = `<div class="emptystate"><h3>This sheet is ready for its first entry</h3><p>${cols.length} columns set up: ${esc(cols.map(c => c.label).join(", "))}.</p><div class="row2" style="justify-content:center;flex:none"><button class="btn primary" type="button" data-act="add" style="flex:none">${ICON.plus} Add the first entry</button><button class="btn" type="button" data-act="paste" style="flex:none">Paste rows from Excel</button></div></div>`;
   else if (!rows.length && all.length) body = `<div class="emptystate"><h3>Nothing matches</h3><p>Try a different search or clear the filters.</p><button class="btn" type="button" data-act="clear">Clear search &amp; filters</button></div>`;
@@ -988,32 +1042,41 @@ function renderSheet(main) {
       const pills = (st.imp ? `<span class="pill t-bad">Important</span>` : "") + cols.filter(x => x.type === "select" && x !== sc && x !== ac && c[x.id]).slice(0, 3).map(x => `<span class="pill t-${tone(c[x.id])}" title="${esc(x.label)}">${esc(c[x.id])}</span>`).join("");
       const calcs = cols.filter(x => x.type === "calc" && x.calc?.kind !== "serial").map(x => { const v = calcCell(sh, x, r); return v.text ? `<span class="pill t-${v.t === "plain" ? "neu" : v.t}" title="${esc(x.label)}">${esc(v.text)}</span>` : ""; }).join("");
       const fields = (Array.isArray(sh.cardFields) ? sh.cardFields.map(id => vcols.find(x => x.id === id)).filter(x => x && x !== tc && c[x.id] && x.type !== "calc") : rest.filter(x => x.type !== "select" && x !== ac).slice(0, 3));
-      const stage = sv ? `<div class="cstage"><span class="pill t-${tone(sv)}">${esc(sv)}</span>${sm ? `<span class="cstage-n">Stage ${sm.i}/${sm.n}</span>` : ""}</div>${sm ? `<div class="stagebar" title="${esc(cat?.label || "")}"><i class="t-${cat?.tone || "neu"}" style="width:${Math.max(4, Math.round(sm.i / sm.n * 100))}%"></i></div>` : ""}` : "";
+      const stage = sv ? `<div class="cstage"><span class="pill t-${tone(sv)}">${esc(sv)}</span>${sm && sm.i ? `<span class="cstage-n">Stage ${sm.i} of ${sm.n}</span>` : ""}</div>${sm?.rail ? `<i class="rail" title="${esc(cat?.label || "")}" style="--g:${sm.rail};--n:${sm.n}"></i>` : ""}` : "";
       return `<button class="card ${st.imp ? "imp" : ""} ${st.breach ? "breach" : ""}" style="--cat:var(--${(cat?.tone || (sv ? tone(sv) : "line")) === "line" ? "line" : (cat?.tone || tone(sv))})" type="button" data-open="${esc(r.id)}"><h3>${esc(c[tc?.id] || "Untitled entry")}</h3>${stage}${pills ? `<div class="meta">${pills}</div>` : ""}${fields.length ? `<dl>${fields.map(x => `<div><dt>${esc(x.label)}</dt><dd>${x.type === "date" ? esc(fmtDate(c[x.id])) : `<div class="clamp">${esc(c[x.id])}</div>`}</dd></div>`).join("")}</dl>` : ""}<div class="cfoot">${ac && c[ac.id] ? avatarsHTML(c[ac.id]) : ""}${calcs}<span class="when">${esc(ago(r.updatedAt))}</span></div></button>`;
     }).join("")}</div>`;
+  else if (layout === "board") body = `<div class="board">${boardCols(sh, rows, sc).map(g => `<section class="bcol"><h2>${esc(g.label)} <span>${g.rows.length}</span></h2>${g.rows.map(r => { const c = r.cells || {}, st = states.get(r.id), sv = sc && c[sc.id];
+      const e = etaText(st, etaOf(sh, r)), done = isDoneRow(sh, r);
+      return `<button type="button" class="bcard s-${sideOf(sh, r, sc)}" data-open="${esc(r.id)}"><b>${esc(c[tc?.id] || "Untitled entry")}</b>${sv ? `<span>${esc(sv)}</span>` : ""}<span class="bf">${sh.assigneeCol && c[sh.assigneeCol] ? avatarsHTML(c[sh.assigneeCol]) : ""}${st.imp ? `<em>${ICON.flag}</em>` : ""}${e && !done ? `<em class="${st.breach ? "late" : ""}">${esc(e)}</em>` : ""}</span></button>`; }).join("") || `<p class="hint">No entries</p>`}</section>`).join("")}</div>`;
   else body = `<div class="tablewrap" data-grid="${F.grid}" data-stripe="${F.stripe ? 1 : 0}" data-head="${F.head}" data-wrap="${F.lines}" data-freeze="${F.freeze ? 1 : 0}" data-valign="${F.valign}" data-hcase="${F.hcase}" data-pad="${F.pad}" data-pill="${F.pill}" data-boldfirst="${F.boldFirst ? 1 : 0}" data-hover="${F.hover ? 1 : 0}" data-border="${F.border}" style="--tfs:${({s: 13, m: 14, l: 16})[F.size] || 14}px;--rowh:${F.rowh}px;--lines:${F.lines === "all" ? 999 : F.lines}"><table><thead><tr><th class="c-flag" title="Select · flag · open"><span class="rowacts"><input type="checkbox" class="rowck" id="ckAll" aria-label="Select all shown rows" ${rows.length && rows.every(r => S.sel.has(r.id)) ? "checked" : ""}>${ICON.flag}</span></th>${vcols.map(c => { const s = S.sort && S.sort.sheet === sh.id && S.sort.col === c.id ? (S.sort.dir > 0 ? " ↑" : " ↓") : ""; const hasF = flist.some(f => f.col === c.id); return `<th draggable="true" data-dragcol="${esc(c.id)}"${wst(c, true)}><button type="button" class="colh" data-colmenu="${esc(c.id)}" title="${esc(c.type === "calc" ? calcDesc(sh, c) : "Rename, sort, filter, move")}">${esc(c.label)}${c.type === "calc" ? ' <span class="fx">fx</span>' : ""}${c.id === sh.remarkCol ? ' <span class="fx" title="Remark column">✎</span>' : ""}${c.id === sh.assigneeCol ? ' <span class="fx" title="Assignee column">@</span>' : ""}${c.id === sh.statusCol ? ' <span class="fx" title="Status workflow column">◉</span>' : ""}${c.id === sh.titleCol ? ' <span class="fx" title="Card heading column">H</span>' : ""}${c.id === sh.ownerCol && sh.assigneeCol ? ' <span class="fx" title="Filled from assignee">auto</span>' : ""}${hasF ? ` <span class="fx" style="color:var(--warn)">F</span>` : ""}${s}<span class="chev">▾</span></button><span class="rsz" data-rsz="${esc(c.id)}" title="Drag to resize · double-click to reset"></span></th>`; }).join("")}<th class="addcol"><button type="button" data-act="addcolq" title="Add a column">${ICON.plus} Column</button></th></tr></thead>
-      <tbody>${rows.map(r => { const st = states.get(r.id); return `<tr tabindex="0" class="${st.imp ? "imp" : ""} ${st.breach ? "breach" : ""} ${S.sel.has(r.id) ? "sel" : ""}" data-row="${esc(r.id)}" id="row-${esc(r.id)}"><td class="c-flag"><span class="rowacts"><input type="checkbox" class="rowck" data-selrow="${esc(r.id)}" aria-label="Select row" ${S.sel.has(r.id) ? "checked" : ""}><button type="button" class="flag" data-imp="${esc(r.id)}" aria-pressed="${st.imp}" title="${st.imp ? "Remove important mark" : "Mark as important"}">${ICON.flag}</button><button type="button" class="flag open" data-open="${esc(r.id)}" title="Open full entry">${ICON.expand}</button></span></td>${vcols.map(c => `<td class="c-${c.type} ${ccls(c)} ${c.type === "calc" ? "" : "editable"} ${c.id === sh.remarkCol ? "rmk" : ""}" data-cell="${esc(c.id)}"${wst(c)} title="${c.type === "calc" ? esc("Calculated: " + calcDesc(sh, c)) : c.id === sh.remarkCol ? "Click to add an update" : "Click to edit"}">${c.id === sh.remarkCol && AI_ON && (r.cells || {})[c.id] ? `<button type="button" class="rmk-ai" data-rmksum title="AI summary">${ICON.spark}</button>` : ""}${cellOut(sh, c, r, st)}</td>`).join("")}<td></td></tr>`; }).join("")}<tr class="addrow"><td colspan="${vcols.length + 2}"><button type="button" data-act="addrow">${ICON.plus} Add row</button>${vp.hidden.length ? `<button type="button" data-act="fmt" class="hidnote">${vp.hidden.length} hidden column${vp.hidden.length === 1 ? "" : "s"} · show</button>` : ""}</td></tr></tbody></table></div>`;
+      <tbody>${(grouped ? sideKeys.map(k => [k, rows.filter(r => sideOf(sh, r, sc) === k)]).filter(g => g[1].length) : [["", rows]]).map(([gk, grows]) => (gk ? `<tr class="grp"><td colspan="${vcols.length + 2}"><div><i class="s-${gk}"></i>${esc(SIDES[gk].label)} <span>${grows.length}</span></div></td></tr>` : "") + grows.map(r => { const st = states.get(r.id); return `<tr tabindex="0" class="${st.imp ? "imp" : ""} ${st.breach ? "breach" : ""} ${S.sel.has(r.id) ? "sel" : ""}" data-row="${esc(r.id)}" id="row-${esc(r.id)}"><td class="c-flag"><span class="rowacts"><input type="checkbox" class="rowck" data-selrow="${esc(r.id)}" aria-label="Select row" ${S.sel.has(r.id) ? "checked" : ""}><button type="button" class="flag" data-imp="${esc(r.id)}" aria-pressed="${st.imp}" title="${st.imp ? "Remove important mark" : "Mark as important"}">${ICON.flag}</button><button type="button" class="flag open" data-open="${esc(r.id)}" title="Open full entry">${ICON.expand}</button></span></td>${vcols.map(c => `<td class="c-${c.type} ${ccls(c)} ${c.type === "calc" ? "" : "editable"} ${c.id === sh.remarkCol ? "rmk" : ""}" data-cell="${esc(c.id)}"${wst(c)} title="${c.type === "calc" ? esc("Calculated: " + calcDesc(sh, c)) : c.id === sh.remarkCol ? "Click to add an update" : "Click to edit"}">${c.id === sh.remarkCol && AI_ON && (r.cells || {})[c.id] ? `<button type="button" class="rmk-ai" data-rmksum title="AI summary">${ICON.spark}</button>` : ""}${cellOut(sh, c, r, st)}</td>`).join("")}<td></td></tr>`; }).join("")).join("")}<tr class="addrow"><td colspan="${vcols.length + 2}"><button type="button" data-act="addrow">${ICON.plus} Add row</button>${vp.hidden.length ? `<button type="button" data-act="fmt" class="hidnote">${vp.hidden.length} hidden column${vp.hidden.length === 1 ? "" : "s"} · show</button>` : ""}</td></tr></tbody></table></div>`;
 
   const noteHTML = S.noteEdit === sh.id
     ? `<div class="note-edit"><textarea class="inp" id="noteTa" rows="3" placeholder="Add context for this sheet: scope, a reminder, a dependency…">${esc(sh.note || "")}</textarea><div class="acts"><button class="btn primary" type="button" data-act="notesave">Save note</button><button class="btn ghost" type="button" data-act="notecancel">Cancel</button>${sh.note ? `<span class="sp" style="flex:1"></span><button class="btn ghost" type="button" data-act="noteclear" style="color:var(--bad)">Remove note</button>` : ""}</div></div>`
     : sh.note ? `<div class="note"><b>Note</b><span class="txt">${esc(sh.note)}</span><button class="stamp" type="button" data-act="noteedit">${ICON.edit} Edit</button></div>`
-    : `<button class="addnote" type="button" data-act="noteedit">${ICON.plus} Add a note to this sheet</button>`;
-  const alertHTML = breached.length ? `<div class="alert" role="alert"><span class="ic">!</span><div class="msg"><b>${breached.length} ${breached.length === 1 ? "entry has" : "entries have"} crossed the ETA</b><span>Oldest is ${plural(maxLate, "day")} past its ETA. These rows sit at the top of the sheet, shaded red.</span></div>
+    : "";
+  const noteBtn = S.noteEdit !== sh.id && !sh.note ? `<button class="addnote" type="button" data-act="noteedit">${ICON.plus} Add a note</button>` : "";
+  const sidesHTML = sc && all.length ? `<div class="sides" role="group" aria-label="Show entries by who has to act">${sideKeys.map(k => `<button type="button" class="sidebtn s-${k}" data-act="side" data-v="${k}" aria-pressed="${S.side[sh.id] === k}" style="flex-grow:${cnt[k] || 1}"><b>${cnt[k] || 0}</b><span>${SIDES[k].label}${lateBy[k] ? `<small>${lateBy[k]} past ETA</small>` : ""}</span></button>`).join("")}</div>` : "";
+  const alertHTML = breached.length ? `<div class="alert" role="alert"><span class="ic">!</span><div class="msg"><b>${breached.length} ${breached.length === 1 ? "entry has" : "entries have"} crossed the ETA</b><span>Oldest is ${plural(maxLate, "day")} past its ETA.</span></div>
       <button class="btn ${S.onlyRed[sh.id] ? "on" : ""}" type="button" data-act="onlyred">${S.onlyRed[sh.id] ? "Show all entries" : "Show only these"}</button>
       ${unflagged.length ? `<button class="btn" type="button" data-act="markred">${ICON.flag} Mark ${unflagged.length === breached.length ? "all" : unflagged.length} as important</button>` : ""}</div>` : "";
 
-  main.innerHTML = topbar(`<span class="cr-proj"><i style="background:${trackerColor(curTracker())}"></i>${esc(curTracker()?.name || "")}</span><span class="cr-sep">/</span><b>${esc(sh.name)}</b>`) + `
+  main.innerHTML = topbar(esc(sh.name), `<span class="psub">${all.length === 1 ? "1 entry" : `${all.length} entries`}</span>${noteBtn}`) + `
   ${noteHTML}
+  ${sidesHTML}
   ${alertHTML}
   <div class="toolbar">
     <label class="search">${ICON.search}<input id="q" type="search" placeholder="Search ${esc(sh.name)}…" value="${esc(S.q)}" aria-label="Search entries"></label>
-    <div class="seg" role="group" aria-label="Layout"><button type="button" data-layout="table" aria-pressed="${layout === "table"}">Table</button><button type="button" data-layout="cards" aria-pressed="${layout === "cards"}">Cards</button></div>
+    <div class="seg" role="group" aria-label="Layout"><button type="button" data-layout="table" aria-pressed="${layout === "table"}">Table</button><button type="button" data-layout="cards" aria-pressed="${layout === "cards"}">Cards</button>${sc ? `<button type="button" data-layout="board" aria-pressed="${layout === "board"}">Board</button>` : ""}</div>
     <button class="btn" type="button" data-act="filter">${ICON.filter}<span class="bl">Filter</span>${flist.length ? ` <span class="badge">${flist.length}</span>` : ""}</button>
     <button class="btn" type="button" data-act="fmt" title="Table format: gridlines, row height, hidden columns" aria-label="Table format">${ICON.format}<span class="bl">Format</span>${vp.hidden.length ? ` <span class="badge">${vp.hidden.length}</span>` : ""}</button>
-    <button class="btn" type="button" data-act="addcol" title="Add column" aria-label="Add column">${ICON.plus}<span class="bl">Column</span></button>
+    ${canGroup && layout === "table" ? `<button class="btn" type="button" data-act="group" aria-pressed="${grouped}" title="Group rows by who has to act">${ICON.side}<span class="bl">Group</span></button>` : ""}
     <button class="btn primary" type="button" data-act="add">${ICON.plus} Add entry <span class="kbd">N</span></button>
-    <div class="menu"><button class="btn ghost" type="button" data-act="sheetmenu" aria-haspopup="true" aria-label="Sheet options" title="Sheet options">${ICON.dots}</button><div class="menu-pop" id="sheetMenu" hidden>
-      <button type="button" data-act="addcol">Add a column</button><button type="button" data-act="addaging">Add an aging column</button><button type="button" data-act="noteedit">${sh.note ? "Edit note" : "Add a note"}</button><button type="button" data-act="editsheet">Rename sheet / edit columns</button><button type="button" data-act="paste">Paste rows from Excel…</button><button type="button" data-act="remarkset">Remark column…</button><button type="button" data-act="share">Share sheets (view-only link)…</button><button type="button" data-act="cardset">Card heading & fields…</button><button type="button" data-act="statusset">Status column…</button><button type="button" data-act="workflow">Status workflow…</button><button type="button" data-act="assignset">Assignee & owner…</button><button type="button" data-act="people">People & owners…</button><button type="button" data-act="splitsec">Split into sections (by headings)</button><button type="button" data-act="xlupdate">Upload edited Excel…</button><button type="button" data-act="holidays">Holiday calendar…</button><button type="button" data-act="dupsheet">Duplicate sheet structure</button><button type="button" data-act="exportone">Download this sheet</button><button type="button" class="red" data-act="delsheet">Delete sheet…</button></div></div>
+    <div class="menu"><button class="btn ghost" type="button" data-act="sheetmenu" aria-haspopup="true" aria-label="Sheet settings" title="Sheet settings">${ICON.dots}<span class="bl">Sheet settings</span></button><div class="menu-pop wide" id="sheetMenu" hidden>
+      <div class="mg"><b>Entries</b><button type="button" data-act="paste">Paste rows from Excel…</button><button type="button" data-act="xlupdate">Upload edited Excel…</button><button type="button" data-act="exportone">Download this sheet</button></div>
+      <div class="mg"><b>Columns</b><button type="button" data-act="addcol">Add a column</button><button type="button" data-act="addaging">Add an aging column</button><button type="button" data-act="statusset">Status column…</button><button type="button" data-act="assignset">Assignee & owner…</button><button type="button" data-act="remarkset">Remark column…</button><button type="button" data-act="cardset">Card heading & fields…</button></div>
+      <div class="mg"><b>This sheet</b><button type="button" data-act="editsheet">Rename sheet / edit columns</button><button type="button" data-act="noteedit">${sh.note ? "Edit note" : "Add a note"}</button><button type="button" data-act="share">Share sheets…</button><button type="button" data-act="dupsheet">Duplicate sheet structure</button><button type="button" data-act="splitsec">Split into sections (by headings)</button><button type="button" class="red" data-act="delsheet">Delete sheet…</button></div>
+      <div class="mg"><b>Whole project</b><button type="button" data-act="workflow">Status workflow…</button><button type="button" data-act="people">People & owners…</button><button type="button" data-act="holidays">Holiday calendar…</button></div></div></div>
   </div>
   ${flist.length ? `<div class="fbar">${flist.map((f, i) => `<span class="fchip"><button type="button" data-fedit="${i}" title="Edit filter">${esc(filterLabel(sh, f))}</button><button type="button" class="x" data-fdel="${i}" aria-label="Remove filter">✕</button></span>`).join("")}<button class="stamp" type="button" data-act="filter">+ Add filter</button></div>` : ""}
   ${(S.q || fActive) && all.length ? `<div class="banner">Showing ${rows.length} of ${all.length} entries. <button class="stamp" type="button" data-act="clear">Clear search &amp; filters</button></div>` : ""}
@@ -1218,7 +1281,10 @@ let STATUS_META = new Map();
 function statusesOf(trackerId) { const t = S.trackers[trackerId] || {}; const l = Array.isArray(t.statuses) ? t.statuses : Object.values(t.statuses || {}); return l.length ? l.filter(x => x && x.name) : STD_STATUSES; }
 function rebuildStatusMeta() {
   const m = new Map();
-  for (const t of trackerList()) { const used = Object.values(S.sheets).some(sh => tid(sh) === t.id && sh.statusCol); if (!used && !S.trackers[t.id]?.statuses) continue; statusesOf(t.id).forEach((st, i, all) => { const k = st.name.trim().toLowerCase(); if (!m.has(k)) m.set(k, {cat: st.cat, i: i + 1, n: all.length}); }); }
+  for (const t of trackerList()) { const used = Object.values(S.sheets).some(sh => tid(sh) === t.id && sh.statusCol); if (!used && !S.trackers[t.id]?.statuses) continue; const act = statusesOf(t.id).filter(x => !["hold", "cancelled", "blocked"].includes(x.cat)), n = act.length, colour = x => `var(--s-${SIDE_OF[x.cat] || "us"})`;
+    statusesOf(t.id).forEach(st => { const k = st.name.trim().toLowerCase(); if (m.has(k)) return; const i = act.indexOf(st) + 1, p = st.cat === "done" ? 100 : i ? Math.round((i - 1) / n * 100) : null;
+      const rail = i ? `linear-gradient(90deg,${act.map((x, j) => `${st.cat === "done" ? "var(--good)" : j < i ? colour(x) : "var(--rail)"} ${(j / n * 100).toFixed(2)}% ${((j + 1) / n * 100).toFixed(2)}%`).join(",")})` : "";
+      m.set(k, {cat: st.cat, i, n, p, rail, next: i && st.cat !== "done" && act[i] ? act[i].name : ""}); }); }
   STATUS_META = m;
 }
 async function syncStatusColumns(trackerId, list) {
@@ -1708,20 +1774,31 @@ function openDrawer(sheetId, rowId, preset) {
       const opts = [...new Set([...(c.options || []), ...(v ? [v] : [])])];
       ctl = `<div class="opts" role="group" aria-labelledby="l_${esc(c.id)}" data-sel="${esc(c.id)}">${opts.map(o => `<button type="button" class="opt ${v === o ? "t-" + tone(o) : ""}" aria-pressed="${v === o}" data-v="${esc(o)}" title="${esc(o)}">${esc(o)}</button>`).join("")}<button type="button" class="opt addopt" data-addopt="${esc(c.id)}">+ Other…</button></div><input class="inp" id="${id}" data-newopt="${esc(c.id)}" placeholder="Type a new option and press Enter" hidden>`;
     } else ctl = `<input class="inp" id="${id}" data-col="${esc(c.id)}" value="${esc(v)}">`;
+    if (sh.statusCol === c.id && c.type === "select") {
+      const wf = statusesOf(tid(sh)), stop = x => ["hold", "cancelled", "blocked"].includes(x.cat), o = (x, n) => `<option value="${esc(x.name)}"${x.name === v ? " selected" : ""}>${n ? n + ". " : ""}${esc(x.name)}</option>`;
+      const extra = [...new Set([...(c.options || []), ...(v ? [v] : [])])].filter(x => !wf.some(w => w.name === x));
+      ctl = `<select class="inp" id="${id}" data-stage="${esc(c.id)}"><option value="">No status</option><optgroup label="Stages">${wf.filter(x => !stop(x)).map((x, i) => o(x, i + 1)).join("")}</optgroup>${wf.some(stop) ? `<optgroup label="Stopped">${wf.filter(stop).map(x => o(x)).join("")}</optgroup>` : ""}${extra.length ? `<optgroup label="Other">${extra.map(x => o({name: x})).join("")}</optgroup>` : ""}<option value="__new">+ Other…</option></select><input class="inp" id="${id}_new" data-newopt="${esc(c.id)}" placeholder="Type a new option and press Enter" hidden><button type="button" class="btn nextstage" data-next="${esc(c.id)}" hidden></button>`;
+    }
     if (sh.assigneeCol === c.id) { const {people} = peopleOf(tid(sh)); ctl = `<input class="inp" id="${id}" data-col="${esc(c.id)}" value="${esc(v)}" list="dl_people" placeholder="Names, separated by commas"><datalist id="dl_people">${people.map(p => `<option value="${esc(p.name)}">${esc(p.owner)}</option>`).join("")}</datalist><span class="hint" data-ownprev="${esc(c.id)}">Owner fills automatically: ${esc(ownersFromAssignee(sh, v).join(", ") || "—")}</span>`; }
     if (sh.ownerCol === c.id && sh.assigneeCol) ctl = `<div class="calcbox"><span data-ownval>${esc(v || "—")}</span><small>From the assignee, using People & owners</small></div>`;
     const rmk = isRemark(sh, c);
     const stamp = rmk && AI_ON ? `<span><button type="button" class="stamp" data-aisum="${esc(c.id)}" title="AI summary of this field">${ICON.spark} Summarise</button></span>` : "";
     if (rmk) ctl = `<div class="rmkadd"><textarea class="inp" id="dr_rm_${esc(c.id)}" rows="2" placeholder="New update · added as ${esc(remarkStamp(sh))}"></textarea><div class="acts">${AI_ON ? `<button type="button" class="stamp" data-airw="rephrase" data-col="${esc(c.id)}">${ICON.spark} Rephrase</button><button type="button" class="stamp" data-airw="improve" data-col="${esc(c.id)}">${ICON.spark} Improve</button>` : ""}<span class="sp" style="flex:1"></span><button type="button" class="btn" data-rmadd="${esc(c.id)}">Add update</button></div></div>` + ctl;
-    const half = ["text", "date", "number"].includes(c.type) && !rmk && sh.assigneeCol !== c.id;
+    const half = ["text", "date", "number"].includes(c.type) && !rmk && sh.assigneeCol !== c.id && c.id !== titleCol(sh)?.id;
     return `<div class="field ${v ? "filled" : ""} ${half ? "half" : ""}" data-type="${esc(c.type)}" data-field="${esc(c.id)}"><div class="lbl"><label id="l_${esc(c.id)}" for="${id}">${esc(c.label)} <span class="typ">${esc(TYPES[c.type] || "")}</span></label>${stamp}</div>${ctl}</div>`;
   }).join("") + (rowId && S.rows[rowId]?.updatedAt ? `<div class="hint">Last saved ${esc(ago(S.rows[rowId].updatedAt))}${S.rows[rowId].updatedBy ? ` by ${esc(S.rows[rowId].updatedBy)}` : ""}</div>` : "");
   f.querySelectorAll("textarea").forEach(autogrow);
-  updateProgress();
+  updateProgress(); paintStage();
+  document.querySelectorAll(".cur").forEach(x => x.classList.remove("cur")); if (rowId) (document.getElementById("row-" + rowId) || document.querySelector(`.main [data-open="${CSS.escape(rowId)}"]`))?.classList.add("cur");
   $("#drawer").classList.add("open"); $("#drawer").setAttribute("aria-hidden", "false"); $("#scrim").classList.add("open");
   if (!isTouch()) setTimeout(() => { const first = f.querySelector(rowId ? "textarea, input:not([hidden])" : "input:not([hidden]):not([type=number]), textarea"); first?.focus(); }, 120);
 }
 function autogrow(t) { t.style.height = "auto"; t.style.height = Math.min(420, t.scrollHeight + 4) + "px"; }
+function paintStage() {
+  const b = $("#drForm .nextstage"); if (!b) return;
+  const m = STATUS_META.get(String(D.cells[b.dataset.next] || "").trim().toLowerCase());
+  b.hidden = !m?.next; b.dataset.to = m?.next || ""; b.innerHTML = `<span>Move to next stage</span><small>${esc(m?.next || "")}</small>`;
+}
 function updateProgress() {
   const sh = {id: D.sheetId, ...S.sheets[D.sheetId]}, all = sh.columns || [], cols = all.filter(c => c.type !== "calc"); const n = cols.filter(c => String(D.cells[c.id] || "").trim()).length;
   const pr = {id: D.rowId || "__new", cells: D.cells, updatedAt: D.rowId ? S.rows[D.rowId]?.updatedAt : new Date().toISOString()};
@@ -1762,6 +1839,7 @@ async function saveDrawer(next) {
 
 $("#drForm").addEventListener("input", e => {
   const t = e.target; if (!D) return;
+  if (t.dataset.stage) { const col = t.dataset.stage, nw = $(`#f_${CSS.escape(col)}_new`); if (t.value === "__new") { t.value = D.cells[col] || ""; nw.hidden = false; nw.focus(); return; } nw.hidden = true; D.cells[col] = t.value; updateProgress(); paintStage(); return; }
   if (t.dataset.col) { D.cells[t.dataset.col] = t.value; if (t.tagName === "TEXTAREA") autogrow(t); updateProgress();
     const shh = S.sheets[D.sheetId]; if (shh?.assigneeCol === t.dataset.col) { const o = ownersFromAssignee(shh, t.value).join(", "); const pv = document.querySelector(`[data-ownprev="${CSS.escape(t.dataset.col)}"]`); if (pv) pv.textContent = "Owner fills automatically: " + (o || "—"); const ov = document.querySelector("[data-ownval]"); if (ov && o) ov.textContent = o; } }
 });
@@ -1772,7 +1850,8 @@ $("#drForm").addEventListener("click", e => {
     D.cells[col] = D.cells[col] === v ? "" : v;
     grp.querySelectorAll(".opt[data-v]").forEach(o => { const on = o.dataset.v === D.cells[col]; o.setAttribute("aria-pressed", on); o.className = "opt" + (on ? " t-" + tone(o.dataset.v) : ""); });
     updateProgress();
-  } else if (b.dataset.addopt) { const inp = $(`#f_${CSS.escape(b.dataset.addopt)}`); inp.hidden = false; inp.focus(); }
+  } else if (b.dataset.next) { const col = b.dataset.next; if (!b.dataset.to) return; D.cells[col] = b.dataset.to; $(`#f_${CSS.escape(col)}`).value = b.dataset.to; updateProgress(); paintStage(); }
+  else if (b.dataset.addopt) { const inp = $(`#f_${CSS.escape(b.dataset.addopt)}`); inp.hidden = false; inp.focus(); }
   else if (b.dataset.aisum) summariseField(b.dataset.aisum, b);
   else if (b.dataset.rmadd) { const cid = b.dataset.rmadd, ta = $(`#dr_rm_${CSS.escape(cid)}`), t = $(`#f_${CSS.escape(cid)}`); if (!ta.value.trim()) { ta.focus(); return; } t.value = addRemark(S.sheets[D.sheetId], t.value, ta.value); D.cells[cid] = t.value; ta.value = ""; autogrow(t); updateProgress(); toast("Update added. Save the entry to keep it"); }
   else if (b.dataset.airw) { const cid = b.dataset.col, ta = $(`#dr_rm_${CSS.escape(cid)}`); if (!ta.value.trim()) { ta.focus(); toast("Type a comment first"); return; } if (!AI.key) { openAI("settings"); return; } const lbl = b.innerHTML; b.disabled = true; b.textContent = "Working…"; aiRewrite(ta.value, b.dataset.airw).then(x => { ta.value = x; }).catch(err => toast(err.message)).finally(() => { b.disabled = false; b.innerHTML = lbl; }); }
@@ -1790,6 +1869,8 @@ $("#drForm").addEventListener("keydown", e => {
   const t = e.target;
   if (t.dataset.newopt && e.key === "Enter") {
     e.preventDefault(); const v = t.value.trim(); if (!v) return; const col = t.dataset.newopt; D.cells[col] = v;
+    const sel = document.querySelector(`#drForm [data-stage="${CSS.escape(col)}"]`);
+    if (sel) { if (![...sel.options].some(o => o.value === v)) sel.add(new Option(v, v), sel.options[sel.options.length - 1]); sel.value = v; t.value = ""; t.hidden = true; updateProgress(); paintStage(); return; }
     const grp = document.querySelector(`[data-sel="${CSS.escape(col)}"]`);
     if (![...grp.querySelectorAll("[data-v]")].some(o => o.dataset.v === v)) { const nb = document.createElement("button"); nb.type = "button"; nb.className = "opt"; nb.dataset.v = v; nb.textContent = v; grp.insertBefore(nb, grp.querySelector(".addopt")); }
     grp.querySelectorAll(".opt[data-v]").forEach(o => { const on = o.dataset.v === v; o.setAttribute("aria-pressed", on); o.className = "opt" + (on ? " t-" + tone(o.dataset.v) : ""); });
@@ -1802,7 +1883,11 @@ $("#drImp").onclick = () => { if (!D) return; D.imp = !D.imp; D.orig = D.orig + 
 $("#drSave").onclick = () => saveDrawer(false);
 $("#drSaveNext").onclick = () => saveDrawer(true);
 $("#drClose").onclick = () => closeDrawer();
-$("#scrim").onclick = () => closeDrawer();
+$("#scrim").onclick = e => {
+  closeDrawer(); if (D || !matchMedia("(min-width:1200px)").matches) return; // still open: unsaved changes
+  const el = document.elementFromPoint(e.clientX, e.clientY)?.closest(".main tr[data-row], .main [data-open]"), id = el && (el.dataset.row || el.dataset.open), row = id && S.rows[id];
+  if (row) openDrawer(row.sheetId, id);
+};
 $("#drDup").onclick = () => { const c = {...D.cells}; const sid = D.sheetId; closeDrawer(true); openDrawer(sid, null, c); toast("Copy ready. Edit and save."); };
 $("#drDelete").onclick = () => {
   const b = $("#drDelete");
@@ -2214,7 +2299,7 @@ const gridHasFocus = () => !!document.activeElement?.classList?.contains("gc");
 window.addEventListener("beforeunload", e => { if (Object.keys(S.gedits).some(sid => gridDirtyCount(sid))) { e.preventDefault(); e.returnValue = ""; } });
 
 /* ---------- Table view preferences (per browser) ---------- */
-const VP_DEF = {grid: "rows", stripe: false, head: "light", size: "m", rowh: 44, lines: "3", freeze: false, align: "left", valign: "top", hcase: "upper", halign: "left", pad: "normal", datefmt: "dmy", pill: "pill", boldFirst: false, hover: true, border: "soft"};
+const VP_DEF = {grid: "rows", stripe: false, head: "light", size: "m", rowh: 44, lines: "3", freeze: false, align: "left", valign: "top", hcase: "normal", halign: "left", pad: "normal", datefmt: "dmy", pill: "pill", boldFirst: false, hover: true, border: "soft"};
 const TINTS = {none: "", yellow: "rgba(255,213,74,.22)", green: "rgba(46,170,110,.16)", blue: "rgba(60,120,230,.14)", red: "rgba(220,70,60,.14)", purple: "rgba(140,90,210,.15)", grey: "rgba(120,130,128,.14)"};
 const TINT_DOT = {none: "transparent", yellow: "#F2C230", green: "#2EAA6E", blue: "#3C78E6", red: "#DC463C", purple: "#8C5AD2", grey: "#8A9592"};
 function fmtDateV(v) {
@@ -2224,7 +2309,7 @@ function fmtDateV(v) {
 }
 function colFmt(sid, cid) { const v = sheetVP(sid); v.colfmt = v.colfmt || {}; return v.colfmt[cid] = v.colfmt[cid] || {}; }
 let VP = {fmt: {...VP_DEF}, sheets: {}};
-try { const v = JSON.parse(localStorage.getItem("bcp-view") || "null"); if (v) VP = {fmt: {...VP_DEF, ...(v.fmt || {})}, sheets: v.sheets || {}}; } catch (e) {}
+try { const v = JSON.parse(localStorage.getItem("bcp-view") || "null"); if (v) { VP = {fmt: {...VP_DEF, ...(v.fmt || {})}, sheets: v.sheets || {}, ui: 3}; if (v.ui !== 3) VP.fmt.hcase = "normal"; } else VP.ui = 3; } catch (e) {}
 const saveVP = () => { try { localStorage.setItem("bcp-view", JSON.stringify(VP)); } catch (e) {} };
 function sheetVP(sid) { const v = VP.sheets[sid] = VP.sheets[sid] || {}; v.hidden = v.hidden || []; v.widths = v.widths || {}; v.colfmt = v.colfmt || {}; return v; }
 function openFormat() {
@@ -2320,11 +2405,11 @@ document.addEventListener("dragstart", e => { if (e.target.closest?.(".rsz") || 
 /* add a row right in the table */
 async function addRowInline() {
   const sid = S.sheetId, sh = S.sheets[sid]; if (!sh) return;
-  if ((S.layout[sid] || "") === "cards") { openDrawer(sid, null); return; }
+  if (["cards", "board"].includes(S.layout[sid] || "")) { openDrawer(sid, null); return; }
   const cols = sh.columns || [], cells = {};
   cols.forEach(c => { if (c.type === "number" && /^(sr|sl|s\.?no|#|no)/i.test(c.label)) cells[c.id] = String(rowsOf(sid).reduce((m, r) => Math.max(m, +(r.cells || {})[c.id] || 0), 0) + 1); });
   const id = uid("r"), order = rowsOf(sid).reduce((m, r) => Math.max(m, r.order || 0), 0) + 1;
-  S.q = ""; S.filters[sid] = []; S.onlyRed[sid] = false;
+  S.q = ""; S.filters[sid] = []; S.onlyRed[sid] = false; S.side[sid] = null;
   await store.put("rows", id, {sheetId: sid, order, cells, updatedAt: new Date().toISOString()});
   render(); pushUndo("Row added", [["rows", id, null]]);
   const vp = sheetVP(sid), first = cols.find(c => c.type !== "calc" && c.type !== "number" && !vp.hidden.includes(c.id));
@@ -2853,6 +2938,10 @@ async function exportXlsx(ids, mode, dx = []) {
 }
 
 /* ---------- Global events ---------- */
+// Menus: one open at a time; picking something, clicking elsewhere or Esc closes them
+const closeMenus = keep => document.querySelectorAll(".main .menu-pop").forEach(p => { if (p !== keep) p.hidden = true; });
+document.addEventListener("click", e => { const m = e.target.closest(".main .menu"); closeMenus(m && !e.target.closest(".menu-pop") ? m.querySelector(".menu-pop") : null); }, true);
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenus(); });
 document.addEventListener("click", e => {
   if (!e.target.closest(".trk")) { $("#trkPop").hidden = true; $("#trkBtn").setAttribute("aria-expanded", "false"); }
   const b = e.target.closest("[data-sheet],[data-home],[data-open],[data-act],[data-layout],[data-filter],[data-sort],[data-trk],[data-fedit],[data-fdel],[data-imp],[data-colmenu],[data-rmksum],td[data-cell]");
@@ -2878,6 +2967,12 @@ document.addEventListener("click", e => {
   else if (b.dataset.fdel !== undefined) { (S.filters[S.sheetId] || []).splice(+b.dataset.fdel, 1); saveFilters(); render(); }
   else if (b.dataset.sort) { const c = b.dataset.sort; S.sort = S.sort && S.sort.sheet === S.sheetId && S.sort.col === c ? (S.sort.dir > 0 ? {...S.sort, dir: -1} : null) : {sheet: S.sheetId, col: c, dir: 1}; render(); }
   else switch (b.dataset.act) {
+    case "side": { const v = b.dataset.v; S.side[S.sheetId] = S.side[S.sheetId] === v ? null : v; render(); break; }
+    case "group": S.nogroup[S.sheetId] = !S.nogroup[S.sheetId]; try { localStorage.setItem("bcp-nogroup", JSON.stringify(S.nogroup)); } catch (e) {} render(); break;
+    case "trkmenu": $("#trkMenu").toggleAttribute("hidden"); break;
+    case "moremenu": $("#moreMenu").toggleAttribute("hidden"); break;
+    case "signout": $("#signOutBtn").click(); break;
+    case "remind": remind(b.dataset.row); break;
     case "add": openDrawer(S.sheetId, null); break;
     case "newsheet": openModal(null); break;
     case "import": $("#fileIn").click(); break;
@@ -2891,7 +2986,7 @@ document.addEventListener("click", e => {
     case "theme": openThemeDialog(); break;
     case "newtracker": openTrackerDialog(null); break;
     case "edittracker": openTrackerDialog(S.trackerId); break;
-    case "clear": S.q = ""; S.filters[S.sheetId] = []; S.onlyRed[S.sheetId] = false; saveFilters(); render(); break;
+    case "clear": S.q = ""; S.filters[S.sheetId] = []; S.onlyRed[S.sheetId] = false; S.side[S.sheetId] = null; saveFilters(); render(); break;
     case "filter": openFilter(null); break;
     case "addaging": openAddColumn("aging"); break;
     case "toggleside": toggleSide(); break;
@@ -3043,25 +3138,27 @@ async function doUndo() {
 function confetti() {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const c = $("#confetti"), ctx = c.getContext("2d"); c.width = innerWidth; c.height = innerHeight;
-  const cols = ["#D97706","#F59E0B","#111111","#1D4ED8","#DC2626"];
+  const cols = ["#2349B8","#F2B632","#17203A","#0B7A5E","#C2413A"];
   const ps = Array.from({length: 120}, () => ({x: innerWidth * (.55 + Math.random() * .4), y: innerHeight * .9, vx: (Math.random() - .6) * 9, vy: -Math.random() * 15 - 6, r: Math.random() * 6 + 3, c: cols[Math.random() * cols.length | 0], a: Math.random() * 6}));
   let f = 0; (function tick() { ctx.clearRect(0, 0, c.width, c.height); ps.forEach(p => { p.x += p.vx; p.y += p.vy; p.vy += .45; p.a += .2; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.fillStyle = p.c; ctx.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2); ctx.restore(); }); if (++f < 90) requestAnimationFrame(tick); else ctx.clearRect(0, 0, c.width, c.height); })();
 }
 
 /* ---------- Themes ---------- */
-/* Momentum stark palettes (from habits-momentum-ui): mono surfaces, ink edges, one accent per palette */
+/* Simple palettes: the same quiet neutrals, one accent each */
 const TK = ["bg","surface","surface-2","line","muted","accent","accent-soft","accent-ink","side","side-ink","side-muted","side-hover","side-active","ink"];
 const P = (...v) => Object.fromEntries(TK.map((k, i) => [k, v[i]]));
 const SKINS = {
-  momentum: {name:"Momentum", mood:"Signature amber", light:P("#F2F2F2","#FFFFFF","#EDEDED","#000000","#4A4A4A","#D97706","#FAECDC","#FFFFFF","#FFFFFF","#000000","#4A4A4A","#F2F2F2","#000000","#000000"), dark:P("#000000","#0B0B0B","#161616","#FFFFFF","#A3A3A3","#F59E0B","#3A280B","#000000","#0B0B0B","#FFFFFF","#A3A3A3","#161616","#FFFFFF","#FFFFFF")},
-  lagoon:   {name:"Lagoon", mood:"Calm & fresh", light:P("#F2F2F2","#FFFFFF","#EDEDED","#000000","#4A4A4A","#0F9F7A","#DDF2EC","#FFFFFF","#FFFFFF","#000000","#4A4A4A","#F2F2F2","#000000","#000000"), dark:P("#000000","#0B0B0B","#161616","#FFFFFF","#A3A3A3","#2FC6A0","#123029","#000000","#0B0B0B","#FFFFFF","#A3A3A3","#161616","#FFFFFF","#FFFFFF")},
-  frost:    {name:"Frost", mood:"Clear & focused", light:P("#F2F2F2","#FFFFFF","#EDEDED","#000000","#4A4A4A","#2563EB","#E0E9FC","#FFFFFF","#FFFFFF","#000000","#4A4A4A","#F2F2F2","#000000","#000000"), dark:P("#000000","#0B0B0B","#161616","#FFFFFF","#A3A3A3","#60A5FA","#1C2A3B","#000000","#0B0B0B","#FFFFFF","#A3A3A3","#161616","#FFFFFF","#FFFFFF")},
-  sakura:   {name:"Sakura", mood:"Bold & lively", light:P("#F2F2F2","#FFFFFF","#EDEDED","#000000","#4A4A4A","#C8327B","#F7E2ED","#FFFFFF","#FFFFFF","#000000","#4A4A4A","#F2F2F2","#000000","#000000"), dark:P("#000000","#0B0B0B","#161616","#FFFFFF","#A3A3A3","#F472B6","#3A202D","#000000","#0B0B0B","#FFFFFF","#A3A3A3","#161616","#FFFFFF","#FFFFFF")},
-  violet:   {name:"Violet", mood:"Creative", light:P("#F2F2F2","#FFFFFF","#EDEDED","#000000","#4A4A4A","#6D28D9","#EBE1FA","#FFFFFF","#FFFFFF","#000000","#4A4A4A","#F2F2F2","#000000","#000000"), dark:P("#000000","#0B0B0B","#161616","#FFFFFF","#A3A3A3","#A78BFA","#2A253B","#000000","#0B0B0B","#FFFFFF","#A3A3A3","#161616","#FFFFFF","#FFFFFF")},
-  mono:     {name:"Mono", mood:"Pure black & white", light:P("#F2F2F2","#FFFFFF","#EDEDED","#000000","#4A4A4A","#000000","#E6E6E6","#FFFFFF","#FFFFFF","#000000","#4A4A4A","#F2F2F2","#000000","#000000"), dark:P("#000000","#0B0B0B","#161616","#FFFFFF","#A3A3A3","#FFFFFF","#242424","#000000","#0B0B0B","#FFFFFF","#A3A3A3","#161616","#FFFFFF","#FFFFFF")},
+  simple: {name:"Simple", mood:"Clear blue, the default", light:P("#F7F8FA","#FFFFFF","#EFF2F6","#DCE1E9","#566079","#2349B8","#E9EEFB","#FFFFFF","#FFFFFF","#17203A","#566079","#EFF2F6","#E8ECF3","#17203A"), dark:P("#10141C","#171C26","#1F2632","#303949","#A3AEC2","#8AA6F5","#202B49","#10141C","#141923","#E8ECF4","#A3AEC2","#1F2632","#28303F","#E8ECF4")},
+  momentum: {name:"Amber", mood:"Warm", light:P("#F7F8FA","#FFFFFF","#EFF2F6","#DCE1E9","#566079","#B45309","#FBF0E2","#FFFFFF","#FFFFFF","#17203A","#566079","#EFF2F6","#E8ECF3","#17203A"), dark:P("#10141C","#171C26","#1F2632","#303949","#A3AEC2","#F0B04A","#38290F","#10141C","#141923","#E8ECF4","#A3AEC2","#1F2632","#28303F","#E8ECF4")},
+  lagoon: {name:"Lagoon", mood:"Calm and fresh", light:P("#F7F8FA","#FFFFFF","#EFF2F6","#DCE1E9","#566079","#0B7A5E","#E1F3ED","#FFFFFF","#FFFFFF","#17203A","#566079","#EFF2F6","#E8ECF3","#17203A"), dark:P("#10141C","#171C26","#1F2632","#303949","#A3AEC2","#4CCFA8","#12322A","#10141C","#141923","#E8ECF4","#A3AEC2","#1F2632","#28303F","#E8ECF4")},
+  frost: {name:"Frost", mood:"Light and focused", light:P("#F7F8FA","#FFFFFF","#EFF2F6","#DCE1E9","#566079","#0B6FA8","#E1F0F9","#FFFFFF","#FFFFFF","#17203A","#566079","#EFF2F6","#E8ECF3","#17203A"), dark:P("#10141C","#171C26","#1F2632","#303949","#A3AEC2","#6CC1F0","#122F40","#10141C","#141923","#E8ECF4","#A3AEC2","#1F2632","#28303F","#E8ECF4")},
+  sakura: {name:"Sakura", mood:"Lively", light:P("#F7F8FA","#FFFFFF","#EFF2F6","#DCE1E9","#566079","#B02A6B","#FAE8F0","#FFFFFF","#FFFFFF","#17203A","#566079","#EFF2F6","#E8ECF3","#17203A"), dark:P("#10141C","#171C26","#1F2632","#303949","#A3AEC2","#F28CB8","#3B1C2A","#10141C","#141923","#E8ECF4","#A3AEC2","#1F2632","#28303F","#E8ECF4")},
+  violet: {name:"Violet", mood:"Creative", light:P("#F7F8FA","#FFFFFF","#EFF2F6","#DCE1E9","#566079","#6D28D9","#EFE7FC","#FFFFFF","#FFFFFF","#17203A","#566079","#EFF2F6","#E8ECF3","#17203A"), dark:P("#10141C","#171C26","#1F2632","#303949","#A3AEC2","#B49AF8","#2A2145","#10141C","#141923","#E8ECF4","#A3AEC2","#1F2632","#28303F","#E8ECF4")},
+  mono: {name:"Mono", mood:"Black and white", light:P("#F7F8FA","#FFFFFF","#EFF2F6","#DCE1E9","#566079","#17203A","#E8ECF3","#FFFFFF","#FFFFFF","#17203A","#566079","#EFF2F6","#E8ECF3","#17203A"), dark:P("#10141C","#171C26","#1F2632","#303949","#A3AEC2","#E8ECF4","#2B3342","#10141C","#141923","#E8ECF4","#A3AEC2","#1F2632","#28303F","#E8ECF4")},
 };
-let TH = {skin:"momentum", mode:"system", density:"comfy", contrast:"std", font:"jakarta", headFont:"display", ui:2};
+let TH = {skin:"simple", mode:"system", density:"comfy", contrast:"std", font:"hanken", headFont:"same", ui:3};
 const FONTS = {
+  hanken:   {name:"Hanken Grotesk", w:"400;500;600;700", note:"Default"},
   figtree:  {name:"Figtree", w:"400;500;600;700", note:"Friendly"},
   inter:    {name:"Inter", w:"400;500;600;700", note:"Crisp UI standard"},
   roboto:   {name:"Roboto", w:"400;500;700", note:"Android / Google"},
@@ -3076,12 +3173,12 @@ const FONTS = {
   dmsans:   {name:"DM Sans", w:"400;500;600;700", note:"Light and airy"},
   worksans: {name:"Work Sans", w:"400;500;600;700", note:"Plain and sturdy"},
   noto:     {name:"Noto Sans", w:"400;500;600;700", note:"Wide language support"},
-  jakarta:  {name:"Plus Jakarta Sans", w:"400;500;600;700", note:"Default · Momentum"},
+  jakarta:  {name:"Plus Jakarta Sans", w:"400;500;600;700", note:"Rounded, friendly"},
   atkinson: {name:"Atkinson Hyperlegible", w:"400;700", note:"Built for low vision"},
   lexend:   {name:"Lexend", w:"400;500;600;700", note:"Eases reading strain"},
   system:   {name:"System default", sys:true, note:"Your device's own font"},
 };
-const loadedFonts = new Set(["Plus Jakarta Sans"]); // bundled locally in /fonts
+const loadedFonts = new Set(["Hanken Grotesk", "Plus Jakarta Sans"]); // bundled locally in /fonts
 function loadFont(key) {
   const f = FONTS[key]; if (!f || f.sys || loadedFonts.has(f.name)) return; loadedFonts.add(f.name);
   const l = document.createElement("link"); l.rel = "stylesheet"; l.href = `https://fonts.googleapis.com/css2?family=${f.name.replace(/ /g, "+")}:wght@${f.w}&display=swap`; document.head.appendChild(l);
@@ -3090,10 +3187,10 @@ const hex2 = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const mixHex = (a, b, t) => { const x = hex2(a), y = hex2(b); return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, "0")).join(""); };
 const HC = {light: {good:"#0B5E3E", warn:"#7A4600", bad:"#9A1F17", neu:"#3F4D49", info:"#1C3F80"}, dark: {good:"#8BF0C4", warn:"#FFD08A", bad:"#FFB0A8", neu:"#D0DCD8", info:"#B9D0FF"}};
 try { const saved = JSON.parse(localStorage.getItem("bcp-theme") || "{}") || {};
-  // One-time move to the Momentum look: older saved themes keep mode, density and contrast, but get the new palette and font
-  if (saved.ui !== 2) { delete saved.skin; if (!saved.font || saved.font === "figtree") delete saved.font; delete saved.headFont; saved.ui = 2; }
+  // One-time move to the Simple look: older saved themes keep mode, density and contrast, but get the new palette and font
+  if (saved.ui !== 3) { delete saved.skin; if (["figtree", "jakarta"].includes(saved.font)) delete saved.font; delete saved.headFont; saved.ui = 3; }
   TH = {...TH, ...saved}; } catch (e) {}
-if (!SKINS[TH.skin]) TH.skin = "momentum";
+if (!SKINS[TH.skin]) TH.skin = "simple";
 const root = document.documentElement; let hostTheme = root.getAttribute("data-theme"), weSet = false;
 function isDark() { const a = root.getAttribute("data-theme"); return a ? a === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; }
 let applying = false;
@@ -3108,7 +3205,7 @@ function applyTheme() {
   if (C === "high" || C === "max") {
     const k = C === "max" ? 1 : .6;
     pal.ink = mixHex(pal.ink, far, k); pal.muted = mixHex(pal.muted, pal.ink, C === "max" ? .75 : .45); pal.line = mixHex(pal.line, pal.muted, C === "max" ? .5 : .3);
-    // Push sidebar text away from the sidebar's own background (Momentum sidebars are light in light mode, dark in dark mode)
+    // Push sidebar text away from the sidebar's own background (light in light mode, dark in dark mode)
     const sideFar = hex2(pal.side).reduce((a, v) => a + v, 0) / 3 > 128 ? "#000000" : "#ffffff";
     pal["side-ink"] = mixHex(pal["side-ink"], sideFar, k); pal["side-muted"] = mixHex(pal["side-muted"], pal["side-ink"], C === "max" ? .7 : .4);
   }
@@ -3116,7 +3213,7 @@ function applyTheme() {
   Object.entries(pal).forEach(([k, v]) => root.style.setProperty("--" + k, v));
   Object.keys(HC.light).forEach(k => (C === "high" || C === "max") ? root.style.setProperty("--" + k, HC[dark ? "dark" : "light"][k]) : root.style.removeProperty("--" + k));
   root.dataset.density = TH.density; root.dataset.contrast = C;
-  const f = FONTS[TH.font] || FONTS.jakarta; loadFont(TH.font);
+  const f = FONTS[TH.font] || FONTS.hanken; loadFont(TH.font);
   const stack = f.sys ? `ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif` : `"${f.name}",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif`;
   root.style.setProperty("--f-body", stack);
   if (TH.headFont === "same") root.style.setProperty("--f-display", stack); else root.style.removeProperty("--f-display");
@@ -3151,7 +3248,7 @@ function openThemeDialog() {
         <button type="button" class="choice" data-v="max" aria-pressed="${TH.contrast === "max"}"><b>Maximum</b><span>Black on white, bold statuses</span></button></div></div>
       <div class="field"><span class="lbl">Font</span><div class="fontgrid" id="th_font">${Object.entries(FONTS).map(([k, f]) => `<button type="button" class="choice fontc" data-v="${k}" aria-pressed="${TH.font === k}"><b style="font-family:${f.sys ? "system-ui" : `'${f.name}'`},system-ui;font-size:17px;font-weight:600">${esc(f.name)}</b><span style="font-family:${f.sys ? "system-ui" : `'${f.name}'`},system-ui;font-size:13px;color:var(--ink)">Login API fails · 21 Sep</span><span>${esc(f.note)}</span></button>`).join("")}</div></div>
       <div class="field"><span class="lbl">Headings</span><div class="choices" id="th_head">
-        <button type="button" class="choice" data-v="display" aria-pressed="${TH.headFont !== "same"}"><b style="font-family:'Oswald';text-transform:uppercase">Oswald display</b><span>Condensed, uppercase headings</span></button>
+        <button type="button" class="choice" data-v="display" aria-pressed="${TH.headFont !== "same"}"><b style="font-family:'Oswald'">Oswald display</b><span>Condensed headings</span></button>
         <button type="button" class="choice" data-v="same" aria-pressed="${TH.headFont === "same"}"><b>Same as text</b><span>One font everywhere</span></button></div></div>
       <span class="hint">Your theme is saved in this browser and doesn't change what teammates see.</span>`,
     mount: root2 => {
@@ -3164,17 +3261,17 @@ function openThemeDialog() {
       const hd = root2.querySelector("#th_head"); pressGroup(hd, ".choice", "v"); hd.addEventListener("pick", () => { TH.headFont = hd.dataset.v; applyTheme(); });
       if (!document.getElementById("fontPreviewCss")) { const l = document.createElement("link"); l.id = "fontPreviewCss"; l.rel = "stylesheet"; l.href = "https://fonts.googleapis.com/css2?" + Object.values(FONTS).filter(f => !f.sys).map(f => "family=" + f.name.replace(/ /g, "+") + ":wght@" + (f.w.includes("600") ? "400;600" : "400;700")).join("&") + "&text=" + encodeURIComponent("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789·") + "&display=swap"; document.head.appendChild(l); }
     },
-    onSave: () => { saveTheme(); toast(`Appearance saved · ${SKINS[TH.skin].name}, ${(FONTS[TH.font] || FONTS.jakarta).name}`); },
+    onSave: () => { saveTheme(); toast(`Appearance saved · ${SKINS[TH.skin].name}, ${(FONTS[TH.font] || FONTS.hanken).name}`); },
     onCancel: () => { TH = before; applyTheme(); }
   });
 }
 
 try { S.layout = JSON.parse(localStorage.getItem("bcp-layout") || "{}") || {}; } catch (e) {}
-try { S.noside = localStorage.getItem("bcp-noside") === "1"; } catch (e) {}
+try { S.noside = localStorage.getItem("bcp-side2") !== "1"; } catch (e) {}
 function applySide() { document.querySelector(".app").classList.toggle("noside", !!S.noside); }
 const narrow = () => matchMedia("(max-width:1024px)").matches;
 function closeSideDrawer() { document.querySelector(".app").classList.remove("sideopen"); }
-function toggleSide() { if (narrow()) { document.querySelector(".app").classList.toggle("sideopen"); return; } S.noside = !S.noside; try { localStorage.setItem("bcp-noside", S.noside ? "1" : "0"); } catch (e) {} applySide(); render(); toast(S.noside ? "Side menu hidden. Press [ or the menu button to bring it back" : "Side menu shown"); }
+function toggleSide() { if (narrow()) { document.querySelector(".app").classList.toggle("sideopen"); return; } S.noside = !S.noside; try { localStorage.setItem("bcp-side2", S.noside ? "0" : "1"); } catch (e) {} applySide(); render();  }
 applySide();
 let fsActive = false;
 function applyFull() { document.querySelector(".app").classList.toggle("full", !!S.full); render(); }
