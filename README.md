@@ -260,10 +260,15 @@ Use **Backup & restore** (tracker switcher) for a `.json` copy; it now includes 
 | Where | What is there |
 |---|---|
 | Top bar | Tracker switcher and project settings, **Today**, dashboards, sheets, search (Ctrl + K), AI, save status, and **⋯** (share, import, download, theme, full screen, shortcuts, sign out) |
-| **Today** | Entries that are late, important or due within 7 days, split into the bank's side and our side, plus a summary of every sheet |
-| Sheet | Who has to act (click to filter), entries past their ETA, search, Table / Cards / Board, Filter, Format, Group, Sheet settings, Add entry |
+| **Today** | Entries that are late, important or due within 7 days, split into With Bank and With Fable, plus a summary of every sheet |
+| Sheet | Who each entry is with (click to filter), entries past their ETA, search, Table / Cards / Board, Filter, Format, Group, Sheet settings, Add entry |
 | Side menu | Hidden by default. Press **[** or the menu button to show it |
 
-**Who has to act** comes from the category of each stage in **Status workflow**: "Waiting on bank / client" counts as the bank; "Planning" and "In progress" count as our team. Change a stage's category there to move it. Nothing extra is stored in the database.
+**Who an entry is with** is worked out in this order:
+
+1. Status empty: **No status**. Stage category Blocked: **Blocked**. On hold: **On hold**. Done or Cancelled: **Closed**.
+2. Otherwise by owner: Bank: **With Bank**. Fable: **With Fable**. Both: **With Fable and Bank**. Another organisation: **With others**. Nothing filled in: **No owner set**.
+
+The owner is read from the sheet's Owner column. If that is empty, it comes from the assignee, using **People & owners**. Nothing extra is stored in the database.
 
 **Stage numbers** count real stages only. On hold, blocked and cancelled entries no longer show progress.

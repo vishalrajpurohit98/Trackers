@@ -735,40 +735,67 @@ function renderHome(main) {
   }
   const items = [], stat = new Map();
   list.forEach(s => {
-    const sc = statusCol(s), n = {bank: 0, us: 0, open: 0, blocked: 0, hold: 0, none: 0, done: 0, late: 0, total: 0};
+    const sc = statusCol(s), n = {bank: 0, us: 0, both: 0, other: 0, noowner: 0, blocked: 0, hold: 0, none: 0, done: 0, late: 0, total: 0};
     rowsOf(s.id).forEach(r => {
       const st = rowState(s, r), side = sideOf(s, r, sc), eta = etaOf(s, r); n[side]++; n.total++; if (st.breach) n.late++;
       if (side === "done" || side === "hold") return;
       const left = eta ? dayDiff(today0(), eta) : null;
-      if (st.breach || st.imp || (left != null && left >= 0 && left <= 7)) items.push({s, r, st, side, eta, left: left ?? 999});
+      if (st.breach || st.imp || (left != null && left >= 0 && left <= 7)) items.push({s, r, st, side, own: ownerSide(s, r), eta, left: left ?? 999});
     });
     stat.set(s.id, n);
   });
   items.sort((a, b) => b.st.late - a.st.late || (a.st.imp ? 0 : 1) - (b.st.imp ? 0 : 1) || a.left - b.left);
   const recent = Object.entries(S.rows).map(([id, r]) => ({id, ...r})).filter(r => ids.has(r.sheetId)).sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || "")).slice(0, 6);
-  const panel = (key, title, none, its) => `<section class="tp s-${key}"><h2>${title}</h2>${its.length ? `<ul>${its.slice(0, 8).map(x => `<li><button type="button" class="tpi" data-act="attn" data-row="${esc(x.r.id)}"><b>${esc((x.r.cells || {})[titleCol(x.s)?.id] || "Untitled entry")}</b><span>${esc([(x.r.cells || {})[statusCol(x.s)?.id], x.s.name].filter(Boolean).join(", "))}</span></button><span class="tpe ${x.st.breach ? "late" : ""}">${esc(etaText(x.st, x.eta) || "")}${x.st.imp ? `<small>${ICON.flag} Important</small>` : ""}</span>${key === "bank" ? `<button type="button" class="btn" data-act="remind" data-row="${esc(x.r.id)}">Draft reminder</button>` : ""}</li>`).join("")}</ul>${its.length > 8 ? `<p>${its.length - 8} more in the sheets below.</p>` : ""}` : `<p>${none}</p>`}</section>`;
+  const panel = (key, title, none, its) => `<section class="tp s-${key}"><h2>${title}</h2>${its.length ? `<ul>${its.slice(0, 8).map(x => `<li><button type="button" class="tpi" data-act="attn" data-row="${esc(x.r.id)}"><b>${esc((x.r.cells || {})[titleCol(x.s)?.id] || "Untitled entry")}</b><span>${esc([(x.r.cells || {})[statusCol(x.s)?.id], x.s.name, x.own === "both" ? "with Fable and Bank" : ""].filter(Boolean).join(", "))}</span></button><span class="tpe ${x.st.breach ? "late" : ""}">${esc(etaText(x.st, x.eta) || "")}${x.st.imp ? `<small>${ICON.flag} Important</small>` : ""}</span>${key === "bank" ? `<button type="button" class="btn" data-act="remind" data-row="${esc(x.r.id)}">Draft reminder</button>` : ""}</li>`).join("")}</ul>${its.length > 8 ? `<p>${its.length - 8} more in the sheets below.</p>` : ""}` : `<p>${none}</p>`}</section>`;
   const max = Math.max(1, ...list.map(s => stat.get(s.id).total));
   main.innerHTML = topbar(`${new Date().toLocaleDateString("en-GB", {weekday: "long", day: "numeric", month: "long"})}`, `<span class="psub">${plural(list.length, "sheet")}, ${all.length} entries in ${tname}</span>`) + `
-  <div class="tpanels">${panel("bank", "Chase the bank", "Nothing is late or due this week on the bank's side.", items.filter(x => x.side === "bank"))}${panel("us", "Finish on our side", "Nothing is late or due this week on our side.", items.filter(x => x.side !== "bank"))}</div>
+  <div class="tpanels">${panel("bank", "With Bank", "Nothing with the bank is late or due this week.", items.filter(x => x.own === "bank" || x.own === "both"))}${panel("us", "With Fable", "Nothing with Fable is late or due this week.", items.filter(x => x.own === "us" || x.own === "both"))}</div>
+  ${(its => its.length ? `<div class="tpanels one">${panel("noowner", "No owner set, or with others", "", its)}</div>` : "")(items.filter(x => x.own === "noowner" || x.own === "other"))}
   <div class="shead"><h2 class="section-h">All sheets</h2><button class="btn" type="button" data-act="newsheet">${ICON.plus} New sheet</button></div>
-  <div class="tablewrap ov"><table><thead><tr><th>Sheet</th><th>Who has to act</th><th>Entries</th><th>With bank</th><th>With us</th><th>Blocked</th><th>Past ETA</th><th>Updated</th></tr></thead><tbody>${list.map(s => { const n = stat.get(s.id), seg = [["bank", n.bank], ["us", n.us + n.open], ["blocked", n.blocked], ["done", n.hold + n.none + n.done]];
-    return `<tr><td><button type="button" class="lnk" data-sheet="${esc(s.id)}">${esc(s.name)}</button></td><td><span class="mix" style="width:${Math.max(6, Math.round(n.total / max * 100))}%">${seg.filter(x => x[1]).map(([k, v]) => `<i class="s-${k}" style="flex:${v}"></i>`).join("")}</span></td><td>${n.total}</td><td>${n.bank}</td><td>${n.us + n.open}</td><td>${n.blocked}</td><td class="${n.late ? "late" : ""}">${n.late}</td><td>${esc(ago(lastUpdated(rowsOf(s.id))) || "—")}</td></tr>`; }).join("")}</tbody></table></div>
-  <span class="hint">Yellow is the bank, blue is our team, red is blocked, grey is closed, on hold or without a status.</span>
+  <div class="tablewrap ov"><table><thead><tr><th>Sheet</th><th>Who it is with</th><th>Entries</th><th>With Bank</th><th>With Fable</th><th>With both</th><th>No owner</th><th>Blocked</th><th>Past ETA</th><th>Updated</th></tr></thead><tbody>${list.map(s => { const n = stat.get(s.id), seg = [["bank", n.bank], ["us", n.us], ["both", n.both], ["blocked", n.blocked], ["done", n.other + n.noowner + n.hold + n.none + n.done]];
+    return `<tr><td><button type="button" class="lnk" data-sheet="${esc(s.id)}">${esc(s.name)}</button></td><td><span class="mix" style="width:${Math.max(6, Math.round(n.total / max * 100))}%">${seg.filter(x => x[1]).map(([k, v]) => `<i class="s-${k}" style="flex:${v}"></i>`).join("")}</span></td><td>${n.total}</td><td>${n.bank}</td><td>${n.us}</td><td>${n.both}</td><td>${n.noowner}</td><td>${n.blocked}</td><td class="${n.late ? "late" : ""}">${n.late}</td><td>${esc(ago(lastUpdated(rowsOf(s.id))) || "—")}</td></tr>`; }).join("")}</tbody></table></div>
+  <span class="hint">Yellow is with the bank, blue is with Fable, teal is with both, red is blocked. Grey is everything else: closed, on hold, no status, no owner or with others.</span>
   <h2 class="section-h">Recently updated</h2>
   <div class="recent">${recent.map(r => { const sh = S.sheets[r.sheetId], tc = titleCol(sh); return `<button type="button" data-open="${esc(r.id)}"><span class="rt">${esc((r.cells || {})[tc?.id] || "Untitled entry")}</span><span class="rd">${esc(ago(r.updatedAt))}</span><span class="rs">${esc(sh.name)}</span></button>`; }).join("") || `<div class="banner" style="margin:12px">No entries yet.</div>`}</div>`;
 }
 
-/* ---------- Who has to act ----------
-   Read from the status workflow: each stage already has a category. Nothing extra is stored. */
+/* ---------- Who has the entry ----------
+   1. No status, blocked, on hold and closed come from the status.
+   2. Every other entry goes by its OWNER: the Owner column, or the assignee's owner in People & owners.
+   Nothing extra is stored. */
 const SIDES = {
-  bank: {label: "Waiting on the bank"}, us: {label: "With our team"}, open: {label: "In progress"}, blocked: {label: "Blocked"},
-  hold: {label: "On hold"}, none: {label: "No status"}, done: {label: "Closed"},
+  bank: {label: "With Bank"}, us: {label: "With Fable"}, both: {label: "With Fable and Bank"}, other: {label: "With others"}, noowner: {label: "No owner set"},
+  blocked: {label: "Blocked"}, hold: {label: "On hold"}, none: {label: "No status"}, done: {label: "Closed"},
 };
-const SIDE_OF = {client: "bank", plan: "us", progress: "us", blocked: "blocked", hold: "hold", done: "done", cancelled: "done"};
+const SIDE_OF = {blocked: "blocked", hold: "hold", done: "done", cancelled: "done"};
+function ownerCols(sh) {
+  const cs = (sh.columns || []).filter(c => c.type !== "calc"), own = cs.find(c => c.id === sh.ownerCol) || cs.find(c => c.id !== sh.assigneeCol && c.id !== sh.statusCol && /\bowner\b|\bpending (with|at|on|from)\b/i.test(c.label || ""));
+  return [own, cs.find(c => c.id === sh.assigneeCol)].filter(Boolean);
+}
+/* bank, us, both, other (e.g. Mastercard) or noowner */
+function ownerSide(sh, r) {
+  const T = tid(sh), t = S.trackers[T] || {}, bankNames = [t.name, t.short, String(t.name || "").replace(/\s*bank\s*$/i, "")].map(x => String(x || "").trim().toLowerCase()).filter(x => x.length > 1);
+  for (const c of ownerCols(sh)) {
+    let us = false, bank = false, other = false;
+    String((r.cells || {})[c.id] ?? "").split(/[,;/&+\n]|\band\b/i).map(x => x.trim()).filter(Boolean).forEach(name => {
+      const mapped = ownerFor(T, name), o = (mapped || name).toLowerCase();
+      if (/\bboth\b/.test(o)) us = bank = true;
+      else if (/fable/.test(o)) us = true;
+      else if (/\b(bank|client|customer)\b/.test(o) || bankNames.includes(o)) bank = true;
+      else if (mapped || peopleOf(T).owners.some(x => x.toLowerCase() === o)) other = true;
+    });
+    if (us || bank || other) return us && bank ? "both" : us ? "us" : bank ? "bank" : "other";
+  }
+  return "noowner";
+}
 function sideOf(sh, r, sc = statusCol(sh)) {
-  const v = String((sc && (r.cells || {})[sc.id]) || "").trim(); if (!v) return "none";
-  const m = STATUS_META.get(v.toLowerCase()); if (m) return SIDE_OF[m.cat] || "us";
-  const t = tone(v); return t === "good" ? "done" : t === "bad" ? "blocked" : /\b(bank|client|customer)\b/i.test(v) ? "bank" : sh.statusCol ? "us" : "open";
+  const byOwner = !sc || ownerCols(sh).some(c => c.id === sc.id); // the sheet has no real status column
+  if (!byOwner) {
+    const v = String((r.cells || {})[sc.id] || "").trim(); if (!v) return "none";
+    const m = STATUS_META.get(v.toLowerCase()), t = m ? "" : tone(v), k = m ? SIDE_OF[m.cat] : t === "good" ? "done" : t === "bad" ? "blocked" : "";
+    if (k) return k;
+  }
+  return ownerSide(sh, r);
 }
 /* The date an entry has to be ready by, from its aging or due-date column */
 function etaOf(sh, r) {
@@ -1007,7 +1034,7 @@ function boardCols(sh, rows, sc) {
   const val = r => String((r.cells || {})[sc?.id] || "").trim();
   if (sh.statusCol) {
     const cat = r => val(r) ? STATUS_META.get(val(r).toLowerCase())?.cat || "progress" : "none", used = new Set(statusesOf(tid(sh)).map(x => x.cat));
-    const L = {plan: "Planning", progress: "In progress", client: "Waiting on the bank", blocked: "Blocked", hold: "On hold", done: "Done", cancelled: "Cancelled", none: "No status"};
+    const L = {plan: "Planning", progress: "In progress", client: "Bank / client stage", blocked: "Blocked", hold: "On hold", done: "Done", cancelled: "Cancelled", none: "No status"};
     return Object.entries(L).map(([k, label]) => ({label, rows: rows.filter(r => cat(r) === k), keep: used.has(k) && !["hold", "cancelled"].includes(k)})).filter(g => g.keep || g.rows.length);
   }
   return [...new Set([...(sc?.options || []), ...rows.map(val)])].filter(Boolean).concat("").map(v => ({label: v || "No status", rows: rows.filter(r => val(r) === v), keep: !!v})).filter(g => g.keep || g.rows.length);
@@ -1030,8 +1057,8 @@ function renderSheet(main) {
   const unflagged = breached.filter(r => !r.imp);
   const maxLate = breached.reduce((m, r) => Math.max(m, states.get(r.id).late), 0);
   const tc = titleCol(sh), sc = statusCol(sh);
-  const cnt = {}, lateBy = {}; if (sc) all.forEach(r => { const k = sideOf(sh, r, sc); cnt[k] = (cnt[k] || 0) + 1; if (states.get(r.id).breach) lateBy[k] = (lateBy[k] || 0) + 1; });
-  const sideKeys = Object.keys(SIDES).filter(k => cnt[k] || S.side[sh.id] === k), canGroup = !!sh.statusCol && sideKeys.length > 0, grouped = canGroup && !S.nogroup[sh.id];
+  const cnt = {}, lateBy = {}; const hasSide = !!sc || ownerCols(sh).length > 0; if (hasSide) all.forEach(r => { const k = sideOf(sh, r, sc); cnt[k] = (cnt[k] || 0) + 1; if (states.get(r.id).breach) lateBy[k] = (lateBy[k] || 0) + 1; });
+  const sideKeys = Object.keys(SIDES).filter(k => cnt[k] || S.side[sh.id] === k), canGroup = (!!sh.statusCol || ownerCols(sh).length > 0) && sideKeys.length > 0, grouped = canGroup && !S.nogroup[sh.id];
   let body;
   if (!all.length && layout === "cards") body = `<div class="emptystate"><h3>This sheet is ready for its first entry</h3><p>${cols.length} columns set up: ${esc(cols.map(c => c.label).join(", "))}.</p><div class="row2" style="justify-content:center;flex:none"><button class="btn primary" type="button" data-act="add" style="flex:none">${ICON.plus} Add the first entry</button><button class="btn" type="button" data-act="paste" style="flex:none">Paste rows from Excel</button></div></div>`;
   else if (!rows.length && all.length) body = `<div class="emptystate"><h3>Nothing matches</h3><p>Try a different search or clear the filters.</p><button class="btn" type="button" data-act="clear">Clear search &amp; filters</button></div>`;
@@ -1056,7 +1083,8 @@ function renderSheet(main) {
     : sh.note ? `<div class="note"><b>Note</b><span class="txt">${esc(sh.note)}</span><button class="stamp" type="button" data-act="noteedit">${ICON.edit} Edit</button></div>`
     : "";
   const noteBtn = S.noteEdit !== sh.id && !sh.note ? `<button class="addnote" type="button" data-act="noteedit">${ICON.plus} Add a note</button>` : "";
-  const sidesHTML = sc && all.length ? `<div class="sides" role="group" aria-label="Show entries by who has to act">${sideKeys.map(k => `<button type="button" class="sidebtn s-${k}" data-act="side" data-v="${k}" aria-pressed="${S.side[sh.id] === k}" style="flex-grow:${cnt[k] || 1}"><b>${cnt[k] || 0}</b><span>${SIDES[k].label}${lateBy[k] ? `<small>${lateBy[k]} past ETA</small>` : ""}</span></button>`).join("")}</div>` : "";
+  const sidesHTML = hasSide && all.length ? `<div class="sides" role="group" aria-label="Show entries by who they are with">${sideKeys.map(k => `<button type="button" class="sidebtn s-${k}" data-act="side" data-v="${k}" aria-pressed="${S.side[sh.id] === k}" style="flex-grow:${cnt[k] || 1}"><b>${cnt[k] || 0}</b><span>${SIDES[k].label}${lateBy[k] ? `<small>${lateBy[k]} past ETA</small>` : ""}</span></button>`).join("")}</div>` : "";
+  const ownHint = cnt.noowner && !VIEWONLY && !window.BT_COLLAB ? `<div class="ownhint"><span>${cnt.noowner === 1 ? "1 entry has" : `${cnt.noowner} entries have`} no owner, so ${cnt.noowner === 1 ? "it can't" : "they can't"} be shown under Bank or Fable.</span><button type="button" class="btn" data-act="${sh.assigneeCol && sh.ownerCol ? "people" : "assignset"}">${sh.assigneeCol && sh.ownerCol ? "Set people &amp; owners" : "Set assignee &amp; owner"}</button></div>` : "";
   const alertHTML = breached.length ? `<div class="alert" role="alert"><span class="ic">!</span><div class="msg"><b>${breached.length} ${breached.length === 1 ? "entry has" : "entries have"} crossed the ETA</b><span>Oldest is ${plural(maxLate, "day")} past its ETA.</span></div>
       <button class="btn ${S.onlyRed[sh.id] ? "on" : ""}" type="button" data-act="onlyred">${S.onlyRed[sh.id] ? "Show all entries" : "Show only these"}</button>
       ${unflagged.length ? `<button class="btn" type="button" data-act="markred">${ICON.flag} Mark ${unflagged.length === breached.length ? "all" : unflagged.length} as important</button>` : ""}</div>` : "";
@@ -1064,13 +1092,14 @@ function renderSheet(main) {
   main.innerHTML = topbar(esc(sh.name), `<span class="psub">${all.length === 1 ? "1 entry" : `${all.length} entries`}</span>${noteBtn}`) + `
   ${noteHTML}
   ${sidesHTML}
+  ${ownHint}
   ${alertHTML}
   <div class="toolbar">
     <label class="search">${ICON.search}<input id="q" type="search" placeholder="Search ${esc(sh.name)}…" value="${esc(S.q)}" aria-label="Search entries"></label>
     <div class="seg" role="group" aria-label="Layout"><button type="button" data-layout="table" aria-pressed="${layout === "table"}">Table</button><button type="button" data-layout="cards" aria-pressed="${layout === "cards"}">Cards</button>${sc ? `<button type="button" data-layout="board" aria-pressed="${layout === "board"}">Board</button>` : ""}</div>
     <button class="btn" type="button" data-act="filter">${ICON.filter}<span class="bl">Filter</span>${flist.length ? ` <span class="badge">${flist.length}</span>` : ""}</button>
     <button class="btn" type="button" data-act="fmt" title="Table format: gridlines, row height, hidden columns" aria-label="Table format">${ICON.format}<span class="bl">Format</span>${vp.hidden.length ? ` <span class="badge">${vp.hidden.length}</span>` : ""}</button>
-    ${canGroup && layout === "table" ? `<button class="btn" type="button" data-act="group" aria-pressed="${grouped}" title="Group rows by who has to act">${ICON.side}<span class="bl">Group</span></button>` : ""}
+    ${canGroup && layout === "table" ? `<button class="btn" type="button" data-act="group" aria-pressed="${grouped}" title="Group rows by who they are with">${ICON.side}<span class="bl">Group</span></button>` : ""}
     <button class="btn primary" type="button" data-act="add">${ICON.plus} Add entry <span class="kbd">N</span></button>
     <div class="menu"><button class="btn ghost" type="button" data-act="sheetmenu" aria-haspopup="true" aria-label="Sheet settings" title="Sheet settings">${ICON.dots}<span class="bl">Sheet settings</span></button><div class="menu-pop wide" id="sheetMenu" hidden>
       <div class="mg"><b>Entries</b><button type="button" data-act="paste">Paste rows from Excel…</button><button type="button" data-act="xlupdate">Upload edited Excel…</button><button type="button" data-act="exportone">Download this sheet</button></div>
@@ -1281,9 +1310,9 @@ let STATUS_META = new Map();
 function statusesOf(trackerId) { const t = S.trackers[trackerId] || {}; const l = Array.isArray(t.statuses) ? t.statuses : Object.values(t.statuses || {}); return l.length ? l.filter(x => x && x.name) : STD_STATUSES; }
 function rebuildStatusMeta() {
   const m = new Map();
-  for (const t of trackerList()) { const used = Object.values(S.sheets).some(sh => tid(sh) === t.id && sh.statusCol); if (!used && !S.trackers[t.id]?.statuses) continue; const act = statusesOf(t.id).filter(x => !["hold", "cancelled", "blocked"].includes(x.cat)), n = act.length, colour = x => `var(--s-${SIDE_OF[x.cat] || "us"})`;
+  for (const t of trackerList()) { const used = Object.values(S.sheets).some(sh => tid(sh) === t.id && sh.statusCol); if (!used && !S.trackers[t.id]?.statuses) continue; const act = statusesOf(t.id).filter(x => !["hold", "cancelled", "blocked"].includes(x.cat)), n = act.length;
     statusesOf(t.id).forEach(st => { const k = st.name.trim().toLowerCase(); if (m.has(k)) return; const i = act.indexOf(st) + 1, p = st.cat === "done" ? 100 : i ? Math.round((i - 1) / n * 100) : null;
-      const rail = i ? `linear-gradient(90deg,${act.map((x, j) => `${st.cat === "done" ? "var(--good)" : j < i ? colour(x) : "var(--rail)"} ${(j / n * 100).toFixed(2)}% ${((j + 1) / n * 100).toFixed(2)}%`).join(",")})` : "";
+      const rail = i ? `linear-gradient(90deg,${act.map((x, j) => `${st.cat === "done" ? "var(--good)" : j < i ? "var(--accent)" : "var(--rail)"} ${(j / n * 100).toFixed(2)}% ${((j + 1) / n * 100).toFixed(2)}%`).join(",")})` : "";
       m.set(k, {cat: st.cat, i, n, p, rail, next: i && st.cat !== "done" && act[i] ? act[i].name : ""}); }); }
   STATUS_META = m;
 }

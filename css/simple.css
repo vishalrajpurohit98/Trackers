@@ -1,7 +1,7 @@
 /* =====================================================================================
    SIMPLE theme for Bank Project Tracker (loaded last, after app.css and dashboard.css)
    One typeface, thin borders, flat surfaces, colour only where it carries meaning:
-     yellow = the bank has to act, blue = our team, red = late or blocked.
+     yellow = with the bank, blue = with Fable, teal = with both, red = late or blocked.
    Colour palettes live in js/app.js → SKINS.
    ===================================================================================== */
 @font-face{font-family:"Hanken Grotesk";src:url("../fonts/hankengrotesk.woff2") format("woff2");font-weight:100 900;font-display:swap}
@@ -19,18 +19,18 @@
   --side:#FFFFFF; --side-ink:#17203A; --side-muted:#566079; --side-hover:#EFF2F6; --side-active:#E8ECF3;
   --good:#1E6B4A; --good-bg:#E3F2EA; --warn:#7A5200; --warn-bg:#FDF1D3; --bad:#B3261E; --bad-bg:#FBE9E7;
   --neu:#4D576E; --neu-bg:#ECEFF4; --info:#2349B8; --info-bg:#E6ECFB;
-  --s-bank:#F2B632; --s-bank-ink:#17203A; --s-us:#2349B8; --s-us-ink:#FFFFFF; --s-blocked:#B3261E; --s-grey:#D3D9E3; --s-grey-ink:#17203A; --rail:#DCE1E9;
+  --s-bank:#F2B632; --s-bank-ink:#17203A; --s-us:#2349B8; --s-both:#0B7A6E; --s-us-ink:#FFFFFF; --s-blocked:#B3261E; --s-grey:#D3D9E3; --s-grey-ink:#17203A; --rail:#DCE1E9;
   --shadow:none; --shadow-1:none; --shadow-2:none; --shadow-3:0 8px 28px rgba(23,32,58,.16); --ring:0 0 0 3px var(--accent-soft);
   --r-lg:8px; --r-md:6px; --r-sm:4px; color-scheme:light}
 :root[data-theme="dark"]{
   --bg:#10141C; --surface:#171C26; --surface-2:#1F2632; --line:#303949; --ink:#E8ECF4; --muted:#A3AEC2;
   --good:#6FD3A2; --good-bg:#15302A; --warn:#F2C766; --warn-bg:#382C12; --bad:#FF9A90; --bad-bg:#3B1E20; --neu:#B4BED0; --neu-bg:#252D3A; --info:#9DB5FA; --info-bg:#1E2A4A;
-  --s-bank:#E0A92E; --s-us:#3F63D0; --s-blocked:#C2413A; --s-grey:#3A4456; --s-grey-ink:#E8ECF4; --rail:#303949; --shadow-3:0 8px 28px rgba(0,0,0,.5); color-scheme:dark}
+  --s-bank:#E0A92E; --s-us:#3F63D0; --s-both:#0F7F73; --s-blocked:#C2413A; --s-grey:#3A4456; --s-grey-ink:#E8ECF4; --rail:#303949; --shadow-3:0 8px 28px rgba(0,0,0,.5); color-scheme:dark}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#10141C; --surface:#171C26; --surface-2:#1F2632; --line:#303949; --ink:#E8ECF4; --muted:#A3AEC2;
   --good:#6FD3A2; --good-bg:#15302A; --warn:#F2C766; --warn-bg:#382C12; --bad:#FF9A90; --bad-bg:#3B1E20; --neu:#B4BED0; --neu-bg:#252D3A; --info:#9DB5FA; --info-bg:#1E2A4A;
-  --s-bank:#E0A92E; --s-us:#3F63D0; --s-blocked:#C2413A; --s-grey:#3A4456; --s-grey-ink:#E8ECF4; --rail:#303949; --shadow-3:0 8px 28px rgba(0,0,0,.5); color-scheme:dark}}
-.s-bank{--c:var(--s-bank);--ci:var(--s-bank-ink)} .s-us,.s-open{--c:var(--s-us);--ci:var(--s-us-ink)} .s-blocked{--c:var(--s-blocked);--ci:#fff} .s-hold,.s-none,.s-done{--c:var(--s-grey);--ci:var(--s-grey-ink)}
+  --s-bank:#E0A92E; --s-us:#3F63D0; --s-both:#0F7F73; --s-blocked:#C2413A; --s-grey:#3A4456; --s-grey-ink:#E8ECF4; --rail:#303949; --shadow-3:0 8px 28px rgba(0,0,0,.5); color-scheme:dark}}
+.s-bank{--c:var(--s-bank);--ci:var(--s-bank-ink)} .s-us{--c:var(--s-us);--ci:var(--s-us-ink)} .s-both{--c:var(--s-both);--ci:#fff} .s-blocked{--c:var(--s-blocked);--ci:#fff} .s-hold,.s-none,.s-done,.s-other,.s-noowner{--c:var(--s-grey);--ci:var(--s-grey-ink)}
 
 /* ---------- base ---------- */
 body{background:var(--bg);background-image:none;font-size:15px;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
@@ -326,3 +326,6 @@ body.viewonly .topbar,body.collab .topbar{position:relative;top:0} body.viewonly
   .tpi{flex:1 1 100%} .tpe{flex:1;text-align:left} .tpe small{justify-content:flex-start}
 }
 .brand-mark{font-size:11px;overflow:hidden}
+.ownhint{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;color:var(--muted)} .ownhint .btn{min-height:36px;padding:0 12px}
+.tpanels.one{grid-template-columns:minmax(0,1fr)}
+.ov table{min-width:max(100%,980px)} .ov th:nth-child(2){width:24%}
